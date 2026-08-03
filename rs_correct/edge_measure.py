@@ -1,0 +1,209 @@
+﻿"""Edge-guided wobble measurement (complements block matching).
+
+For every image row, locate strong, locally-unique vertical-gradient peaks in
+the bias-corrected global-shutter reference and find the matching peak in the
+RGB row within a small search window. The x-deviation of the RGB edge from
+its reference position is a direct, high-SNR sample of the rolling-shutter
+displacement du at that (u, v) â€” precisely at the scene edges where wobble is
+visible. Works on structure boundaries even when there is no area texture for
+block matching (vegetation-dominated scenes with a single wall, etc.).
+"""
+
+from __future__ import annotations
+
+import cv2
+import numpy as np
+
+
+def _row_peaks(grad_row: np.ndarray, min_mag: float, uniq_win: int):
+    """Indices of local-max |gradient| peaks that dominate their window."""
+    g = np.abs(grad_row)
+    idx = np.flatnonzero((g[1:-1] >= g[:-2]) & (g[1:-1] > g[2:]) &
+                         (g[1:-1] > min_mag)) + 1
+    keep = []
+    for i in idx:
+        lo, hi = max(0, i - uniq_win), min(len(g), i + uniq_win + 1)
+        w = g[lo:hi].copy()
+        # zero the peak AND its own shoulders (gradient ridge is several px
+        # wide after blurring) before looking for a rival edge
+        w[max(0, i - lo - 4):i - lo + 5] = 0
+        if w.max() < 0.7 * g[i]:           # locally unique (no rival edge)
+            keep.append(i)
+    return keep
+
+
+def edge_samples(rgb_chan: np.ndarray, ref_fixed: np.ndarray,
+                 valid: np.ndarray, search: int = 12, step_y: int = 2,
+                 min_mag_pct: float = 97.0, uniq_win: int = 18,
+                 blur: float = 1.6, veg: np.ndarray | None = None,
+                 veg_max: float = 0.45):
+    """Per-row edge correspondences.
+
+    veg: optional smoothed vegetation-fraction map; edges in windy canopy move
+    between the mono and RGB exposures and are skipped.
+    Returns dict {row_y: array of (du, dv=nan, weight, x_center)} shaped like
+    measure_wobble blocks (dv unavailable for vertical edges).
+    """
+    a = cv2.GaussianBlur(rgb_chan.astype(np.float32), (0, 0), blur)
+    b = cv2.GaussianBlur(ref_fixed.astype(np.float32), (0, 0), blur)
+    ga = cv2.Sobel(a, cv2.CV_32F, 1, 0, ksize=3)
+    gb = cv2.Sobel(b, cv2.CV_32F, 1, 0, ksize=3)
+    min_mag = np.percentile(np.abs(gb[valid]), min_mag_pct)
+
+    H, W = a.shape
+    out: dict = {}
+    for y in range(8, H - 8, step_y):
+        if not valid[y].any():
+            continue
+        row_b = gb[y]
+        row_a = ga[y]
+        samples = []
+        for xr in _row_peaks(row_b, min_mag, uniq_win):
+            if xr < search + 2 or xr >= W - search - 2:
+                continue
+            if not valid[y, xr - search:xr + search + 1].all():
+                continue
+            if veg is not None and veg[y, xr] > veg_max:
+                continue
+            sign = np.sign(row_b[xr])
+            lo, hi = xr - search, xr + search + 1
+            seg = row_a[lo:hi] * sign
+            j = int(np.argmax(seg))
+            if seg[j] < 0.5 * abs(row_b[xr]) or j in (0, len(seg) - 1):
+                continue
+            # local uniqueness in the RGB too
+            seg2 = seg.copy()
+            seg2[max(0, j - 4):j + 5] = 0
+            if seg2.max() > 0.75 * seg[j]:
+                continue
+            den = seg[j - 1] - 2 * seg[j] + seg[j + 1]
+            sub = np.clip((seg[j - 1] - seg[j + 1]) / (2 * den), -1, 1) \
+                if abs(den) > 1e-9 else 0.0
+            du = (lo + j + sub) - xr
+            w = min(abs(row_b[xr]) / (min_mag * 3), 1.0)
+            samples.append((du, np.nan, w, float(xr)))
+        if samples:
+            out[float(y)] = np.array(samples)
+    return out
+
+
+def chain_detrend(samples: dict, min_len_rows: int = 120,
+                  trend_cutoff_rows: float = 500.0, step_y: int = 2):
+    """Link edge samples into per-edge chains and remove each chain's own
+    smooth offset (Gaussian low-pass along the chain).
+
+    Each physical edge has a small systematic RED-vs-RGB localisation offset
+    (spectral/blur differences). It is constant-to-slowly-varying along the
+    edge, so subtracting the chain's own low-pass leaves the jello band while
+    cancelling the cross-modal bias. Chains shorter than min_len_rows are
+    dropped (their trend cannot be separated from signal).
+    """
+    from scipy.ndimage import gaussian_filter1d
+
+    # flatten and sort samples by row
+    rows_sorted = sorted(samples)
+    chains: list = []          # each: dict(ys[], dus[], xs[], ws[])
+    active: list = []          # (last_y, last_x, chain_idx)
+    for y in rows_sorted:
+        blk = samples[y]
+        used = set()
+        new_active = []
+        for (last_y, last_x, ci) in active:
+            if y - last_y > 6 * step_y:
+                continue
+            # nearest unused sample within 4 px
+            best, bd = None, 4.0
+            for si in range(len(blk)):
+                if si in used:
+                    continue
+                d = abs(blk[si, 3] - last_x)
+                if d < bd:
+                    best, bd = si, d
+            if best is None:
+                new_active.append((last_y, last_x, ci))
+                continue
+            used.add(best)
+            c = chains[ci]
+            c["ys"].append(y); c["dus"].append(blk[best, 0])
+            c["xs"].append(blk[best, 3]); c["ws"].append(blk[best, 2])
+            new_active.append((y, blk[best, 3], ci))
+        for si in range(len(blk)):
+            if si not in used:
+                chains.append(dict(ys=[y], dus=[blk[si, 0]],
+                                   xs=[blk[si, 3]], ws=[blk[si, 2]]))
+                new_active.append((y, blk[si, 3], len(chains) - 1))
+        active = new_active
+
+    out: dict = {}
+    sigma = trend_cutoff_rows / 2.355 / step_y
+    for c in chains:
+        ys = np.array(c["ys"])
+        if ys[-1] - ys[0] < min_len_rows:
+            continue
+        dus = np.array(c["dus"], float)
+        trend = gaussian_filter1d(dus, max(sigma, 2.0), mode="nearest")
+        resid = dus - trend
+        for y, du, w, x in zip(ys, resid, c["ws"], c["xs"]):
+            out.setdefault(float(y), []).append((du, np.nan, w, x))
+    return {y: np.array(v) for y, v in out.items()}
+
+
+def fit_row_rotations_mixed(blocks: dict, f: float, pp,
+                            agg_rows: int = 8, irls_c: float = 3.0):
+    """Per-row 3-DOF rotation fit accepting du-only samples (dv=NaN).
+
+    blocks: {row_y: array of (du, dv, weight, x_center)}; rows are pooled into
+    agg_rows-tall bins to gather enough samples per fit.
+    Returns dict(y, delta (N,3), resid (N,), n (N,)).
+    """
+    cx, cy = pp
+    bins: dict = {}
+    for y, blk in blocks.items():
+        key = int(y // agg_rows) * agg_rows + agg_rows // 2
+        bins.setdefault(key, []).append(
+            np.column_stack([blk[:, 0], blk[:, 1], blk[:, 2], blk[:, 3],
+                             np.full(len(blk), y)]))
+    ys, deltas, resids, ns = [], [], [], []
+    for key in sorted(bins):
+        blk = np.vstack(bins[key])
+        du, dv, w, xc, yrow = blk.T
+        u = xc - cx
+        v = yrow - cy
+        rows_A, rows_b, rows_w = [], [], []
+        for i in range(len(blk)):
+            rows_A.append([u[i] * v[i] / f, -(f + u[i] ** 2 / f), v[i]])
+            rows_b.append(du[i])
+            rows_w.append(w[i])
+            if np.isfinite(dv[i]):
+                rows_A.append([f + v[i] ** 2 / f, -(u[i] * v[i] / f), -u[i]])
+                rows_b.append(dv[i])
+                rows_w.append(w[i])
+        A = np.array(rows_A)
+        bvec = np.array(rows_b)
+        wvec = np.array(rows_w)
+        if len(bvec) < 6:
+            continue
+        # ridge: du-only samples in a limited x-range cannot separate dX/dZ
+        # from dY (near-collinear columns) - pull dX and dZ toward zero with
+        # a pseudo-observation of ~lam px so dY (the pure row shift) absorbs
+        # the common signal unless the data genuinely supports rotation terms.
+        lam = 0.6 * np.sqrt(max(np.sum(np.asarray(rows_w)), 1.0))
+        A_r = np.vstack([A,
+                         [lam * f, 0.0, 0.0],
+                         [0.0, 0.0, lam * 1500.0]])
+        b_r = np.concatenate([bvec, [0.0, 0.0]])
+        w0 = np.asarray(rows_w)
+        for _ in range(2):
+            w_r = np.concatenate([wvec, [1.0, 1.0]])
+            Aw = A_r * w_r[:, None]
+            coef, *_ = np.linalg.lstsq(Aw, b_r * w_r, rcond=None)
+            r = bvec - A @ coef
+            s = np.median(np.abs(r)) * 1.4826 + 0.3
+            wvec = w0 / (1.0 + (r / (irls_c * s)) ** 2)
+        ys.append(float(key))
+        deltas.append(coef)
+        resids.append(float(np.median(np.abs(r)) * 1.4826))
+        ns.append(len(bvec))
+    return dict(y=np.array(ys), delta=np.array(deltas),
+                resid=np.array(resids), n=np.array(ns))
+

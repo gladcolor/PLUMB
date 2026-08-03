@@ -1,0 +1,11 @@
+numpy>=1.24
+scipy>=1.10
+opencv-python>=4.8
+matplotlib>=3.7
+pillow>=10.0
+jupyter
+pytest
+
+# Optional — LoFTR registration fallback (LOFTR_RESCUE=1, needs CUDA):
+# torch>=2.0
+# kornia>=0.7

@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Jello Inspector</title>
+<style>
+ body{font-family:Segoe UI,sans-serif;margin:0;background:#161616;color:#ddd}
+ header{position:sticky;top:0;background:#222;padding:8px 14px;z-index:9;display:flex;
+        gap:12px;align-items:center;flex-wrap:wrap;box-shadow:0 2px 6px #0008}
+ select,button,input{background:#333;color:#ddd;border:1px solid #555;padding:4px 8px;border-radius:4px}
+ #cards{display:flex;gap:12px;padding:12px;flex-direction:column}
+ .card{background:#222;border-radius:8px;padding:10px;min-width:0}
+ .card h3{margin:2px 0 8px;font-size:14px;color:#9ad}
+ .tabs{display:flex;gap:6px;margin-bottom:8px}
+ .tabs button.on{background:#1f77b4}
+ .panel{display:none}.panel.on{display:block}
+ .spec{width:100%;height:130px;background:#111;border-radius:6px;display:block;margin-bottom:6px}
+ .sbs{display:flex;gap:6px}
+ .vp{position:relative;overflow:hidden;border-radius:6px;flex:1;aspect-ratio:4/3;background:#000;
+     cursor:grab;user-select:none;touch-action:none}
+ .vp img{position:absolute;left:0;top:0;transform-origin:0 0;width:100%;pointer-events:none}
+ .vp canvas.ov{position:absolute;left:0;top:0;z-index:3;pointer-events:none;width:100%;height:100%}
+ .sigstrip{width:150px;flex:0 0 150px;background:#111;border-radius:6px;position:relative}
+ .sigstrip canvas{display:block;width:100%}
+ .vp .lbl{position:absolute;top:6px;left:8px;padding:1px 8px;background:#000b;font-size:12px;
+          border-radius:4px;z-index:2}
+ canvas.g{background:#111;border-radius:6px;width:100%}
+ .bandrow{display:flex;gap:6px}
+ .tctl{display:flex;flex-wrap:wrap;gap:8px 16px;margin:8px 0 6px}
+ .tp{font-size:12px;color:#cfd8e0;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+ .tp input[type=range]{width:112px;vertical-align:middle}
+ .tp select{background:#222;color:#ddd;border:1px solid #444;border-radius:4px;padding:1px 3px}
+ .tp .vv{color:#ffd28a;font-variant-numeric:tabular-nums;min-width:30px;display:inline-block}
+ .trow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0}
+ .trow button{background:#2a3a4a;color:#dfeaf3;border:1px solid #3d5468;border-radius:5px;
+   padding:3px 10px;cursor:pointer;font-size:12px}
+ .trow button:hover{background:#35485c}
+ .cmp{display:none;gap:6px;margin-top:8px}          /* RAW | corrected, synced pan/zoom */
+ .cmp.on{display:flex}
+ .cmppane{position:relative;flex:1;aspect-ratio:4/3;overflow:hidden;background:#0b0b0d;
+      border:1px solid #333;border-radius:5px;cursor:grab;touch-action:none;user-select:none}
+ .cmppane.grab{cursor:grabbing}
+ .cmpimg{position:absolute;left:0;top:0;width:100%;transform-origin:0 0;pointer-events:none;
+      image-rendering:-webkit-optimize-contrast;-webkit-user-drag:none}
+ .cmplab{position:absolute;top:6px;left:6px;padding:1px 8px;font-size:11px;font-weight:600;
+      letter-spacing:.4px;background:#000a;border-radius:4px;z-index:4;pointer-events:none}
+ .cmplab-l{color:#ff9d7a}
+ .cmplab-r{color:#7ad8a0}
+ .cmphint{position:absolute;bottom:6px;left:6px;font-size:10px;color:#9aa4ad;background:#000a;
+      padding:1px 7px;border-radius:4px;z-index:4;pointer-events:none}
+ .bpatch{position:absolute;display:none;pointer-events:none;outline:1px solid #ffd40066}
+ .bvp{position:relative;overflow:hidden;border-radius:6px;flex:1;aspect-ratio:4/3.4;
+      background:#000;cursor:crosshair;user-select:none;touch-action:none}
+ .bvp img{position:absolute;left:0;top:0;transform-origin:0 0;width:100%;pointer-events:none}
+ .bvp canvas{position:absolute;left:0;top:0;pointer-events:none;width:100%;height:100%}
+ .bvp .bl{position:absolute;top:4px;left:6px;padding:0 6px;background:#000b;font-size:11px;
+      border-radius:4px;z-index:2}
+ .inter img{width:100%;display:block;margin-bottom:8px;border-radius:6px}
+ .spin{color:#f0c060;font-size:13px;padding:12px}
+ .spin::before{content:"";display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-2px;
+       border:2px solid #f0c06055;border-top-color:#f0c060;border-radius:50%;animation:spin 0.8s linear infinite}
+ .busy{position:absolute;inset:0;z-index:4;display:none;align-items:center;justify-content:center;
+       flex-direction:column;gap:10px;background:#000a;color:#ffd28a;font-size:13px;text-align:center}
+ .busy.on{display:flex}
+ .busy .ring{width:34px;height:34px;border:3px solid #ffd28a55;border-top-color:#ffd28a;
+       border-radius:50%;animation:spin 0.8s linear infinite}
+ @keyframes spin{to{transform:rotate(360deg)}}
+ .note{font-size:11px;color:#999}
+</style>
+<header>
+ <b>Jello Inspector</b>
+ <select id="cl"></select><select id="fl"></select><select id="cap"></select>
+ <button id="add">Add capture</button>
+ <button id="clear">Clear</button>
+ <span class="note">pick 1-2 captures &middot; wheel = zoom (synced), drag = pan, double-click = reset &middot;
+ ruler checkbox: drag to measure in original px &middot;
+ spectrum strip above the images: orange band 120-260 Hz = airframe vibration &middot;
+ Intermediates: computed on first view (~30-60 s, then cached)</span>
+</header>
+<div id="cards"></div>
+<script>
+let TREE = {}, picked = [];
+const $ = id => document.getElementById(id);
+fetch("/api/tree").then(r=>r.json()).then(t=>{
+  TREE = t;
+  $("cl").innerHTML = Object.keys(t).map(c=>`<option>${c}</option>`).join("");
+  fillFl();
+});
+function fillFl(){
+  const c = $("cl").value;
+  $("fl").innerHTML = Object.keys(TREE[c]).map(f=>`<option>${f}</option>`).join("");
+  fillCap();
+}
+function fillCap(){
+  const c=$("cl").value, f=$("fl").value;
+  $("cap").innerHTML = TREE[c][f].map(n=>`<option>${n}</option>`).join("");
+}
+$("cl").onchange = fillFl; $("fl").onchange = fillCap;
+$("add").onclick = ()=>{
+  if(picked.length >= 2) picked.shift();
+  picked.push({cl:$("cl").value, fl:$("fl").value, name:$("cap").value});
+  render();
+};
+$("clear").onclick = ()=>{ picked=[]; render(); };
+
+function cmpHTML(T,i){ return `
+     <div class="cmp" id="cmp${T}${i}">
+      <div class="cmppane" id="cmpp1${T}${i}">
+       <span class="cmplab cmplab-l">RAW</span>
+       <img class="cmpimg" id="cmpraw${T}${i}">
+       <span class="cmphint">drag to your AOI &middot; wheel = zoom &middot; dbl-click = reset &middot; both panes stay in sync</span>
+      </div>
+      <div class="cmppane" id="cmpp2${T}${i}">
+       <span class="cmplab cmplab-r">corrected</span>
+       <img class="cmpimg" id="cmpcorr${T}${i}">
+      </div>
+     </div>`; }
+function render(){
+  $("cards").innerHTML = picked.map((p,i)=>`
+   <div class="card" id="card${i}">
+    <h3>${p.cl} / ${p.fl} / ${p.name}</h3>
+    <div class="tabs">
+     <button class="on" onclick="tab(${i},0,this)">Raw | Restored</button>
+     <button onclick="tab(${i},1,this)">Gyro path</button>
+     <button onclick="tab(${i},2,this)">Intermediates</button>
+     <button onclick="tab(${i},3,this)">Bands</button>
+     <button onclick="tab(${i},4,this)">Tune: matcher</button>
+     <button onclick="tab(${i},5,this)">Tune: chains</button>
+     <button onclick="tab(${i},6,this)">Tune: ablation</button>
+    </div>
+    <div class="panel on" id="p${i}0">
+     <canvas class="spec" id="spec${i}"></canvas>
+     <div style="display:flex;gap:12px;align-items:center;margin-bottom:4px;flex-wrap:wrap">
+      <label class="note"><input type="checkbox" id="rul${i}" onchange="rulerToggle(${i},this.checked)">
+       ruler - drag on image to measure (line shows in both panes)</label>
+      <label class="note"><input type="checkbox" id="fix${i}" onchange="fixToggle(${i},this.checked)">
+       straighten - drag ALONG a wavy straight edge; traces it and re-warps the right pane</label>
+      <span class="note" id="rout${i}" style="color:#ffd28a"></span>
+     </div>
+     <div class="sbs">
+      <div class="sigstrip"><canvas id="sig${i}"></canvas></div>
+      <div class="vp" data-card="${i}"><span class="lbl">RAW (undistorted)</span>
+       <img id="imA${i}" src="/api/img?cl=${p.cl}&fl=${p.fl}&name=${p.name}&kind=raw&scale=1">
+       <canvas class="ov" id="ovA${i}"></canvas></div>
+      <div class="vp" data-card="${i}"><span class="lbl" id="lblB${i}">RESTORED</span>
+       <img id="imB${i}" src="/api/img?cl=${p.cl}&fl=${p.fl}&name=${p.name}&kind=rest&scale=1">
+       <canvas class="ov" id="ovB${i}"></canvas>
+       <div class="busy" id="busy${i}"><div class="ring"></div><span id="busytxt${i}">computing...</span></div></div>
+     </div>
+    </div>
+    <div class="panel" id="p${i}1">
+     <label>amplify <input type="range" id="amp${i}" min="1" max="30" value="5" style="width:140px"
+       oninput="drawGyro(${i})"> <span id="ampv${i}">5</span>x</label>
+     <canvas class="g" id="path${i}" width="640" height="420"></canvas>
+     <canvas class="g" id="ts${i}" width="640" height="170"></canvas>
+     <div class="note" id="ginfo${i}"></div>
+    </div>
+    <div class="panel inter" id="p${i}2">
+     <div class="spin" id="spin${i}">computing intermediates (band registration + edge chains)...</div>
+    </div>
+    <div class="panel" id="p${i}3">
+     <div style="display:flex;gap:14px;align-items:center;margin-bottom:4px;flex-wrap:wrap">
+      <span class="note">hover any image to scan rows live &middot; click to pin &middot; wheel = zoom, drag = pan
+       (ten synced) &middot; top = band image, bottom = |Sobel<sub>x</sub>|</span>
+      <label class="tp">blur σ <input type="range" id="bblur${i}" min="0.6" max="3" step="0.1"
+        value="1.6" oninput="bandParam(${i})"><span class="vv" id="bblurv${i}">1.6</span></label>
+      <label class="tp">operator <select id="bop${i}" onchange="bandParam(${i})">
+        <option value="sobel">Sobel</option><option value="scharr">Scharr</option></select></label>
+      <label class="tp" style="color:#9fe0ff"><input type="checkbox" id="bslide${i}"
+        onchange="bandSlide(${i})"> slide-match RGB→
+        <select id="bslideb${i}" onchange="bandSlide(${i})">
+        <option>NIR</option><option>RED</option><option>GRE</option><option>REG</option></select></label>
+      <span class="note" style="color:#8fa">↳ tune the |Sobel| of the visible patch only</span>
+      <span class="note" id="bstat${i}" style="color:#ffd28a"></span>
+     </div>
+     <div class="bandrow" id="bandrow${i}"></div>
+     <div class="bandrow" id="bandrowS${i}" style="margin-top:6px"></div>
+     <canvas class="g" id="bchart${i}" height="250" style="margin-top:6px"></canvas>
+     <div class="note" id="binfo${i}"></div>
+    </div>
+    <div class="panel" id="p${i}4">
+     <div class="note">Sobel / edge-sampling parameters &mdash; the raw measurement. Changing these
+      re-runs matching (a few seconds); the chart shows the resulting per-row du signal.</div>
+     <div class="tctl" id="tctlM${i}"></div>
+     <div class="trow">
+      <button onclick="tunePin(${i})">pin as reference</button>
+      <button onclick="tuneRun(${i},true)">score corrected (slow)</button>
+      <button onclick="tuneReset(${i})">reset defaults</button>
+      <span class="note" id="tstatM${i}" style="color:#ffd28a"></span>
+     </div>
+     <canvas class="g" id="tchartM${i}" height="220" style="width:100%"></canvas>
+     ${cmpHTML("M",i)}
+    </div>
+    <div class="panel" id="p${i}5">
+     <div class="note">Chaining &amp; detrend parameters &mdash; these reuse the Matcher tab&rsquo;s
+      current Sobel/sampling settings, so they re-run fast.</div>
+     <div class="tctl" id="tctlC${i}"></div>
+     <div class="trow">
+      <button onclick="tunePin(${i})">pin as reference</button>
+      <button onclick="tuneRun(${i},true)">score corrected (slow)</button>
+      <button onclick="tuneReset(${i})">reset defaults</button>
+      <span class="note" id="tstatC${i}" style="color:#ffd28a"></span>
+     </div>
+     <canvas class="g" id="tchartC${i}" height="220" style="width:100%"></canvas>
+     ${cmpHTML("C",i)}
+    </div>
+    <div class="panel" id="p${i}6">
+     <div class="note">End-to-end tuning &amp; ablation &mdash; change a parameter and the corrected
+      result updates live below. Toggle a switch OFF to ablate that component (0 = off, 1 = on).
+      Tick &ldquo;with metrics&rdquo; to also score chains-residual + probe-vs-NIR (slower).</div>
+     <div id="ablctl${i}"></div>
+     <div class="trow">
+      <button onclick="tunePin(${i})">pin as reference</button>
+      <button onclick="tuneReset(${i})">reset defaults</button>
+      <span class="note" id="tstatA${i}" style="color:#ffd28a"></span>
+     </div>
+     <div class="note">At the busiest edge column &mdash; drag the divider to wipe between RAW and
+      corrected; a wavy line on the RAW side should read straight on the corrected side.</div>
+     ${cmpHTML("A",i)}
+     <canvas class="g" id="tchartA${i}" height="150" style="width:100%;margin-top:8px"></canvas>
+    </div>
+   </div>`).join("");
+  picked.forEach((p,i)=>{
+    p.view = {s:1, tx:0, ty:0};
+    p.gyro = null; p.interLoaded = false;
+    document.querySelectorAll(`#card${i} .vp`).forEach(vp=>{
+      vp.addEventListener("wheel", e=>{
+        e.preventDefault();
+        const r = vp.getBoundingClientRect();
+        const mx = e.clientX-r.left, my = e.clientY-r.top;
+        const v = p.view, f = e.deltaY < 0 ? 1.25 : 0.8;
+        const ns = Math.min(20, Math.max(1, v.s*f));
+        v.tx = mx - (mx - v.tx)*(ns/v.s);
+        v.ty = my - (my - v.ty)*(ns/v.s);
+        v.s = ns;
+        if(ns === 1){ v.tx = v.ty = 0; }
+        applyView(i);
+      }, {passive:false});
+      let drag = null, meas = false;
+      const imgXY = e=>{
+        const r = vp.getBoundingClientRect(), v = p.view;
+        const k = 4608/r.width;                       // display px -> original image px
+        return {x:(e.clientX-r.left-v.tx)/v.s*k, y:(e.clientY-r.top-v.ty)/v.s*k};
+      };
+      vp.addEventListener("pointerdown", e=>{
+        if(p.rulerOn || p.fixOn){ const q = imgXY(e); p.rulerPts = {a:q, b:q}; meas = true; }
+        else drag = {x:e.clientX, y:e.clientY};
+        vp.setPointerCapture(e.pointerId);
+      });
+      vp.addEventListener("pointermove", e=>{
+        if(meas){ p.rulerPts.b = imgXY(e); drawRuler(i); return; }
+        if(!drag) return;
+        p.view.tx += e.clientX-drag.x; p.view.ty += e.clientY-drag.y;
+        drag = {x:e.clientX, y:e.clientY};
+        applyView(i);
+      });
+      vp.addEventListener("pointerup", ()=>{
+        drag = null;
+        if(meas && p.fixOn) doFix(i);
+        meas = false;
+      });
+      vp.addEventListener("dblclick", ()=>{ p.view = {s:1, tx:0, ty:0}; applyView(i); });
+    });
+    ["M","C","A"].forEach(T=>cmpWire(T,i));       // before/after wipe panels
+
+    // spectrum loads with the first tab
+    fetch(`/api/gyro?cl=${p.cl}&fl=${p.fl}&name=${p.name}`).then(r=>r.json())
+      .then(g=>{ p.gyro = g; drawSpec(i); });
+    // measured wobble signal for the side strip (computes intermediates on
+    // first request for this capture, then cached)
+    p.sig = null; drawSig(i);
+    fetch(`/api/signal?cl=${p.cl}&fl=${p.fl}&name=${p.name}`).then(r=>r.json())
+      .then(sj=>{
+        const arr = new Float32Array(3456).fill(NaN);
+        sj.rows.forEach((r,j)=>arr[r]=sj.du[j]);
+        p.sig = arr; drawSig(i);
+      });
+  });
+}
+function drawSig(i){
+  const p = picked[i], cv = $("sig"+i);
+  if(!cv) return;
+  const vp = document.querySelector(`#card${i} .vp`);
+  if(!vp) return;
+  cv.width = cv.clientWidth; cv.height = vp.clientHeight;
+  cv.style.height = vp.clientHeight+"px";
+  const x = cv.getContext("2d"), W = cv.width, H = cv.height;
+  x.fillStyle = "#111"; x.fillRect(0,0,W,H);
+  x.font = "10px sans-serif";
+  if(!p.sig){
+    x.fillStyle = "#f0c060";
+    x.fillText("measuring wobble", 8, 30); x.fillText("(~1 min, cached)...", 8, 44);
+    return;
+  }
+  let mx = 0, nfin = 0;
+  for(const d of p.sig) if(isFinite(d)){ mx = Math.max(mx, Math.abs(d)); nfin++; }
+  if(!nfin){ x.fillStyle = "#888"; x.fillText("no chain evidence", 8, 30); return; }
+  mx = Math.max(3, Math.ceil(mx));
+  const mid = W/2, xs = (W/2-16)/mx;
+  const v = p.view, k = 4608/vp.clientWidth;
+  // axis + ticks
+  x.strokeStyle = "#3a3a3a";
+  [-mx, -mx/2, mx/2, mx].forEach(t=>{
+    x.beginPath(); x.moveTo(mid+t*xs, 14); x.lineTo(mid+t*xs, H); x.stroke();
+  });
+  x.strokeStyle = "#666";
+  x.beginPath(); x.moveTo(mid, 14); x.lineTo(mid, H); x.stroke();
+  x.fillStyle = "#aaa";
+  x.fillText(`measured du (px)  ±${mx}`, 6, 10);
+  x.fillText(`-${mx}`, mid-mx*xs-4, H-3); x.fillText(`+${mx}`, mid+mx*xs-8, H-3);
+  x.fillText("0", mid-3, H-3);
+  // curve: sample per canvas row through the SAME view transform as the
+  // images, so it stays row-aligned under zoom/pan (display is 180-rotated)
+  x.strokeStyle = "#4da3ff"; x.lineWidth = 1.4;
+  x.beginPath(); let pen = false;
+  for(let yy=0; yy<H; yy++){
+    const r = 3455 - Math.round((yy - v.ty)/v.s*k);
+    if(r < 0 || r > 3455 || !isFinite(p.sig[r])){ pen = false; continue; }
+    const px = mid + p.sig[r]*xs;
+    pen ? x.lineTo(px, yy) : x.moveTo(px, yy);
+    pen = true;
+  }
+  x.stroke();
+}
+function applyView(i){
+  const v = picked[i].view;
+  ["imA","imB"].forEach(k=>{
+    const im = $(k+i);
+    if(im) im.style.transform = `translate(${v.tx}px,${v.ty}px) scale(${v.s})`;
+  });
+  drawRuler(i);
+  drawSig(i);
+}
+function busy(i,on,msg){
+  const el = $("busy"+i);
+  if(!el) return;
+  if(msg) $("busytxt"+i).textContent = msg;
+  el.classList.toggle("on", !!on);
+}
+function rulerToggle(i,on){
+  const p = picked[i];
+  p.rulerOn = on;
+  if(on && p.fixOn){ $("fix"+i).checked = false; fixToggle(i,false); }
+  p.rulerPts = null;                              // clear any stale line
+  $("rout"+i).textContent = on ? "drag on the image to measure a distance (original pixels)" : "";
+  document.querySelectorAll(`#card${i} .vp`).forEach(vp=>vp.style.cursor = (on||p.fixOn)?"crosshair":"grab");
+  drawRuler(i);
+}
+function fixToggle(i,on){
+  const p = picked[i];
+  p.fixOn = on;
+  if(on && p.rulerOn){ $("rul"+i).checked = false; p.rulerOn = false; }
+  p.rulerPts = null;                              // clear any stale line so a fresh drag is required
+  busy(i,false);
+  if(on){
+    $("rout"+i).textContent = "drag from one end of a wavy straight edge to the other (>=120 rows), then release";
+  }else{
+    $("rout"+i).textContent = "";
+    $("imB"+i).src = `/api/img?cl=${p.cl}&fl=${p.fl}&name=${p.name}&kind=rest&scale=1`;
+    $("lblB"+i).textContent = "RESTORED";
+  }
+  document.querySelectorAll(`#card${i} .vp`).forEach(vp=>vp.style.cursor = (on||p.rulerOn)?"crosshair":"grab");
+  drawRuler(i);
+}
+function doFix(i){
+  const p = picked[i];
+  if(!p.rulerPts) return;
+  const {a,b} = p.rulerPts;
+  if(Math.abs(b.y-a.y) < 120){
+    $("rout"+i).textContent = `drag was only ${Math.abs(b.y-a.y).toFixed(0)} rows tall - `
+      + `drag ALONG the edge for a taller stretch (needs >=120 rows)`;
+    return;
+  }
+  busy(i,true,"tracing edge & re-warping...");
+  $("rout"+i).textContent = "tracing edge & re-warping...";
+  fetch(`/api/straighten?cl=${p.cl}&fl=${p.fl}&name=${p.name}`
+        + `&x1=${a.x.toFixed(1)}&y1=${a.y.toFixed(1)}&x2=${b.x.toFixed(1)}&y2=${b.y.toFixed(1)}`)
+    .then(r=>r.json()).then(j=>{
+      busy(i,false);
+      if(j.error){ $("rout"+i).textContent = j.error; return; }
+      $("imB"+i).src = j.img;
+      $("lblB"+i).textContent = `MANUAL EDGE FIX (${j.rows} rows traced)`;
+      $("rout"+i).textContent = `edge traced on ${j.rows} rows: wobble rms ${j.rms} px, p2p ${j.p2p} px `
+        + `- inverted into the right pane (uncheck to restore)`;
+    }).catch(()=>{ busy(i,false); $("rout"+i).textContent = "straighten failed - see server log"; });
+}
+function drawRuler(i){
+  const p = picked[i];
+  ["ovA","ovB"].forEach(k=>{
+    const cv = $(k+i);
+    if(!cv) return;
+    cv.width = cv.clientWidth; cv.height = cv.clientHeight;    // also clears
+    if(!p.rulerPts) return;
+    const v = p.view, k2 = cv.clientWidth/4608;                // image px -> display px
+    const sx = q=>q.x*k2*v.s+v.tx, sy = q=>q.y*k2*v.s+v.ty;
+    const {a,b} = p.rulerPts, x = cv.getContext("2d");
+    x.strokeStyle = "#ffd400"; x.fillStyle = "#ffd400"; x.lineWidth = 1.5;
+    x.beginPath(); x.moveTo(sx(a),sy(a)); x.lineTo(sx(b),sy(b)); x.stroke();
+    [a,b].forEach(q=>{ x.beginPath(); x.arc(sx(q),sy(q),3.5,0,7); x.fill(); });
+    const L = Math.hypot(b.x-a.x, b.y-a.y);
+    x.font = "12px sans-serif";
+    x.fillText(`${L.toFixed(1)} px`, (sx(a)+sx(b))/2+8, (sy(a)+sy(b))/2-6);
+  });
+  if(p.rulerPts){
+    const {a,b} = p.rulerPts;
+    $("rout"+i).textContent = `dx ${Math.abs(b.x-a.x).toFixed(1)} px, dy ${Math.abs(b.y-a.y).toFixed(1)} px, `
+      + `length ${Math.hypot(b.x-a.x,b.y-a.y).toFixed(1)} px (original-image pixels)`;
+  }
+}
+function tab(i,k,btn){
+  const card = $("card"+i);
+  card.querySelectorAll(".tabs button").forEach(b=>b.classList.remove("on"));
+  btn.classList.add("on");
+  [0,1,2,3,4,5,6].forEach(j=>$("p"+i+j).classList.toggle("on", j===k));
+  const p = picked[i];
+  if(k===1 && p.gyro) drawGyro(i);
+  if(k===3 && !p.bandsLoaded){ p.bandsLoaded = true; loadBands(i); }
+  if(k>=4){ openTune(i,k); }
+  if(k===2 && !p.interLoaded){
+    p.interLoaded = true;
+    const div = $("p"+i+"2");
+    const DESC = {
+      matches: `<b>1. Band registration (SIFT matches).</b> Left: the global-shutter RED band,
+        analytically warped from its fisheye into the RGB camera's geometry - it is exposed in a
+        single instant, so it carries no rolling-shutter wobble and serves as the geometric
+        reference. Right: the RGB frame's red channel. Each green line connects one SIFT feature
+        found in both images; only RANSAC inliers are drawn (count in the banner). These
+        correspondences fit the residual homography that finishes aligning the reference to the
+        RGB frame - if this registration is wrong, every later measurement is wrong (the pipeline
+        rejects degenerate fits and can fall back to LoFTR).`,
+      sobel: `<b>1b. What the matcher actually sees (Sobel gradients + correspondences).</b>
+        Both images reduced to horizontal gradient magnitude - grey values are never compared,
+        only where brightness changes. Left: the RGB red channel's gradients with the matched
+        positions (blue dots); right: the warped reference's gradients with the anchor peaks
+        (green dots). Wavy glowing edges on the left, straight on the right; each blue-green
+        dot pair at the same height is one accepted 1-D row match (every 2nd row drawn).`,
+      chains: `<b>2. Detected edge chains (the measurement).</b> Every dot is one vertical-edge
+        sample: a strong edge found in an RGB row and matched to the same edge in the aligned
+        reference, giving that row's horizontal displacement du to sub-pixel precision. Colour =
+        du (red = row shifted right, blue = left, green = ~0). Samples link into vertical chains
+        down each edge; vegetation is masked (wind sway poisons matches). Wavy colour stripes
+        here ARE the jello, measured row by row.`,
+      signal: `<b>3. Per-row wobble signal.</b> The median du of all chain samples in each image
+        row - the measured rolling-shutter wobble curve, plotted <i>vertically</i> beside the
+        image so each point sits at the height of the row it measures: a bump in the curve lines
+        up horizontally with the wavy feature it was measured from. After conditioning (despiking,
+        smoothing, zone blending) this curve is inverted into the per-row warp that produces the
+        RESTORED image. The ~91-135-row oscillation is the 156-233 Hz airframe vibration sampled
+        by the 47.5 &micro;s/row readout.`,
+    };
+    ["matches","sobel","chains","signal"].forEach(pan=>{
+      const dd = document.createElement("div");
+      dd.className = "note"; dd.style.margin = "6px 0";
+      dd.innerHTML = DESC[pan];
+      div.appendChild(dd);
+      const im = new Image();
+      im.src = `/api/inter?cl=${p.cl}&fl=${p.fl}&name=${p.name}&panel=${pan}`;
+      im.onload = ()=>{ $("spin"+i).style.display="none"; };
+      div.appendChild(im);
+    });
+  }
+}
+// ---------------- Bands debug tab ----------------
+const BSET = ["RGB","GRE","RED","REG","NIR"];
+const BCOL = {RGB:"#e8e8e8", GRE:"#3fbf3f", RED:"#ff5050", REG:"#ff9a3f", NIR:"#b08cff"};
+// two synced rows: idSuffix ""/"S", url mode img/sobel
+const BMODES = [["", "img"], ["S", "sobel"]];
+function loadBands(i){
+  const p = picked[i];
+  p.bview = {s:1, tx:0, ty:0}; p.brow = null; p.bprof = null;
+  if(p.bblur === undefined){ p.bblur = 1.6; p.bop = "sobel"; }
+  BMODES.forEach(([sfx, mode])=>{
+    const lab = mode === "sobel" ? " |&part;<sub>x</sub>|" : "";
+    const patch = b => sfx === "S" ? `<img class="bpatch" id="bpatch_${b}${i}">` : "";
+    $("bandrow"+sfx+i).innerHTML = BSET.map(b=>`
+      <div class="bvp" id="bvp${sfx}_${b}${i}"><span class="bl" style="color:${BCOL[b]}">${b}${lab}</span>
+       <img id="bim${sfx}_${b}${i}">${patch(b)}<canvas id="bov${sfx}_${b}${i}"></canvas></div>`).join("");
+  });
+  $("bstat"+i).textContent = "registering the 4 bands to the RGB frame (~1 min on first view, cached)...";
+  let left = BSET.length * BMODES.length;
+  BMODES.forEach(([sfx, mode])=>BSET.forEach(b=>{
+    const im = $("bim"+sfx+"_"+b+i);
+    im.onload = ()=>{ if(--left <= 0) $("bstat"+i).textContent =
+      "bands registered - click any row to inspect gradients"; };
+    im.src = bandURL(i, b, mode);
+  }));
+  BMODES.forEach(([sfx])=>BSET.forEach(b=> wireBandVp(i, "bvp"+sfx+"_"+b+i) ));
+}
+function wireBandVp(i, vpId){
+  const p = picked[i], vp = $(vpId);
+  vp.addEventListener("wheel", e=>{
+    e.preventDefault();
+    const r = vp.getBoundingClientRect();
+    const mx = e.clientX-r.left, my = e.clientY-r.top;
+    const v = p.bview, f = e.deltaY < 0 ? 1.25 : 0.8;
+    const ns = Math.min(30, Math.max(1, v.s*f));
+    v.tx = mx - (mx - v.tx)*(ns/v.s);
+    v.ty = my - (my - v.ty)*(ns/v.s);
+    v.s = ns; if(ns === 1){ v.tx = v.ty = 0; }
+    applyBandView(i);
+  }, {passive:false});
+  let drag = null, moved = 0;
+  const rowColAt = e=>{
+    const r = vp.getBoundingClientRect(), v = p.bview, k = 4608/r.width;
+    return {row: Math.round((e.clientY-r.top-v.ty)/v.s*k),
+            col: Math.round((e.clientX-r.left-v.tx)/v.s*k)};
+  };
+  vp.addEventListener("pointerdown", e=>{
+    drag = {x:e.clientX, y:e.clientY}; moved = 0;
+    vp.setPointerCapture(e.pointerId);
+  });
+  vp.addEventListener("pointermove", e=>{
+    if(drag){                                   // held button: pan
+      moved += Math.abs(e.clientX-drag.x)+Math.abs(e.clientY-drag.y);
+      p.bview.tx += e.clientX-drag.x; p.bview.ty += e.clientY-drag.y;
+      drag = {x:e.clientX, y:e.clientY};
+      applyBandView(i);
+      return;
+    }
+    if(p.bhoverOff) return;                      // free hover: scan the row under the cursor (live)
+    const {row, col} = rowColAt(e);
+    if(row < 0 || row > 3455) return;
+    p.brow = row; p.bx = col;
+    drawBandMarkers(i);                          // marker follows the cursor immediately (client-only)
+    scheduleHoverProf(i);                        // coalesced server fetch redraws the curves
+  });
+  vp.addEventListener("pointerup", e=>{
+    if(drag && moved < 6){                       // click, not drag: pin this row/column
+      const {row, col} = rowColAt(e);
+      p.brow = row; p.bx = col;
+      fetchRowProf(i);
+    }
+    drag = null;
+  });
+  vp.addEventListener("dblclick", ()=>{ p.bview = {s:1, tx:0, ty:0}; applyBandView(i); });
+}
+function bandURL(i,b,mode){
+  const p = picked[i];
+  return `/api/band_img?cl=${p.cl}&fl=${p.fl}&name=${p.name}&band=${b}&mode=${mode}`;
+}
+function applyBandView(i){
+  const v = picked[i].bview;
+  BMODES.forEach(([sfx])=>BSET.forEach(b=>{
+    const im = $("bim"+sfx+"_"+b+i);
+    if(im) im.style.transform = `translate(${v.tx}px,${v.ty}px) scale(${v.s})`;
+  }));
+  drawBandMarkers(i); drawBandChart(i);
+  hidePatches(i); schedulePatch(i);          // tuned Sobel patch follows the view
+}
+function bandParam(i){
+  const p = picked[i];
+  p.bblur = +$("bblur"+i).value; p.bop = $("bop"+i).value;
+  $("bblurv"+i).textContent = p.bblur.toFixed(1);
+  if(p.bprof) fetchRowProf(i);               // keep the row chart consistent
+  schedulePatch(i);
+}
+function hidePatches(i){
+  BSET.forEach(b=>{ const im = $("bpatch_"+b+i); if(im) im.style.display = "none"; });
+}
+function schedulePatch(i){
+  const p = picked[i];
+  clearTimeout(p.patchT);
+  p.patchT = setTimeout(()=>refreshPatches(i), 200);
+}
+function refreshPatches(i){
+  const p = picked[i];
+  const active = Math.abs(p.bblur-1.6) > 1e-6 || p.bop !== "sobel";
+  if(!active){ hidePatches(i); return; }      // default params: base Sobel already shown
+  const v = p.bview;
+  BSET.forEach(b=>{
+    const vp = $("bvpS_"+b+i), im = $("bpatch_"+b+i);
+    if(!vp || !im) return;
+    const k0 = vp.clientWidth/4608, sc = k0*v.s;
+    const cl = (a,lo,hi)=>Math.max(lo, Math.min(hi, a));
+    const dx0 = cl((0-v.tx)/sc, 0, 4608), dx1 = cl((vp.clientWidth-v.tx)/sc, 0, 4608);
+    const dy0 = cl((0-v.ty)/sc, 0, 3456), dy1 = cl((vp.clientHeight-v.ty)/sc, 0, 3456);
+    if(dx1-dx0 < 4 || dy1-dy0 < 4){ im.style.display = "none"; return; }
+    // display crop -> sensor crop (viewer applies 180 rotation)
+    const sx0 = Math.round(4608-dx1), sx1 = Math.round(4608-dx0);
+    const sy0 = Math.round(3456-dy1), sy1 = Math.round(3456-dy0);
+    im.style.left = (dx0*sc+v.tx)+"px"; im.style.top = (dy0*sc+v.ty)+"px";
+    im.style.width = ((dx1-dx0)*sc)+"px"; im.style.height = ((dy1-dy0)*sc)+"px";
+    im.onload = ()=>{ im.style.display = "block"; };
+    im.src = `/api/band_patch?cl=${p.cl}&fl=${p.fl}&name=${p.name}&band=${b}`
+      + `&x0=${sx0}&y0=${sy0}&x1=${sx1}&y1=${sy1}&blur=${p.bblur}&op=${p.bop}&ow=760`;
+  });
+}
+function drawBandMarkers(i){
+  const p = picked[i];
+  BMODES.forEach(([sfx])=>BSET.forEach(b=>{
+    const cv = $("bov"+sfx+"_"+b+i);
+    if(!cv) return;
+    cv.width = cv.clientWidth; cv.height = cv.clientHeight;
+    if(p.brow === null) return;
+    const v = p.bview, k2 = cv.clientWidth/4608;
+    const sy = p.brow*k2*v.s + v.ty;
+    const x = cv.getContext("2d");
+    x.strokeStyle = "#ffd400"; x.lineWidth = 1.2;
+    x.beginPath(); x.moveTo(0, sy); x.lineTo(cv.width, sy); x.stroke();
+  }));
+}
+function fetchRowProf(i){
+  const p = picked[i];
+  $("bstat"+i).textContent = `loading gradients of row ${p.brow}...`;
+  fetch(`/api/rowprof?cl=${p.cl}&fl=${p.fl}&name=${p.name}&y=${p.brow}&blur=${p.bblur||1.6}&op=${p.bop||"sobel"}`)
+    .then(r=>r.json()).then(j=>{
+      p.bprof = j.series;
+      const inl = j.inliers ? "  band-to-RED inliers: " +
+        Object.entries(j.inliers).map(([b,n])=>`${b} ${n}`).join(", ") : "";
+      $("bstat"+i).textContent = `row ${p.brow} (display coords)` + inl;
+      drawBandMarkers(i); drawBandChart(i);
+    }).catch(()=>{ $("bstat"+i).textContent = "row profile failed - see server log"; });
+}
+// Hover-scan: fetch the profile for the row under the cursor, coalescing so only one
+// request is ever in flight — when it returns we chase the latest hovered row. On the
+// in-memory-cached /api/rowprof this runs at interactive speed, so the curves animate.
+function scheduleHoverProf(i){
+  const p = picked[i];
+  if(p.profBusy) return;
+  p.profBusy = true;
+  const fire = ()=>{
+    const row = p.brow;
+    fetch(`/api/rowprof?cl=${p.cl}&fl=${p.fl}&name=${p.name}&y=${row}&blur=${p.bblur||1.6}&op=${p.bop||"sobel"}`)
+      .then(r=>r.json()).then(j=>{
+        p.bprof = j.series; drawBandChart(i);
+        $("bstat"+i).textContent = `row ${row} (hover — move the mouse to scan; click to pin)`;
+      }).catch(()=>{}).finally(()=>{
+        if(p.brow !== row) fire();               // cursor moved during the fetch → chase it
+        else p.profBusy = false;
+      });
+  };
+  fire();
+}
+function bandSlide(i){
+  const p = picked[i];
+  p.slide = $("bslide"+i).checked;
+  p.slideBand = $("bslideb"+i).value;
+  drawBandChart(i);
+}
+// Trial-and-error alignment: slide the RGB gradient profile by integer δ over [x0,x1]
+// and keep the δ with the highest normalized correlation to the band — i.e. the shift
+// that lands RGB's Sobel peaks on the band's peaks (= that row's du). Parabolic-refined.
+function bestShift(g0, gb, x0, x1, maxd){
+  let bi = 0, bv = -2;
+  for(let d=-maxd; d<=maxd; d++){
+    let s = 0, n0 = 0, nb = 0;
+    for(let c=x0; c<=x1; c++){ const a = g0[c-d]||0, b = gb[c]||0; s += a*b; n0 += a*a; nb += b*b; }
+    const ncc = s/Math.sqrt(n0*nb + 1e-9);
+    if(ncc > bv){ bv = ncc; bi = d; }
+  }
+  // parabolic sub-pixel on the NCC around the best integer δ
+  const nccAt = d=>{ let s=0,n0=0,nb=0; for(let c=x0;c<=x1;c++){const a=g0[c-d]||0,b=gb[c]||0;s+=a*b;n0+=a*a;nb+=b*b;}
+                     return s/Math.sqrt(n0*nb+1e-9); };
+  const ym1 = nccAt(bi-1), y0 = bv, yp1 = nccAt(bi+1), den = ym1 - 2*y0 + yp1;
+  const sub = Math.abs(den) > 1e-9 ? 0.5*(ym1 - yp1)/den : 0;
+  return {d: bi + Math.max(-1, Math.min(1, sub)), ncc: bv};
+}
+function drawBandChart(i){
+  const p = picked[i], cv = $("bchart"+i);
+  if(!cv) return;
+  cv.width = cv.clientWidth;
+  const x = cv.getContext("2d"), W = cv.width, H = cv.height;
+  x.fillStyle = "#111"; x.fillRect(0,0,W,H);
+  x.font = "11px sans-serif";
+  if(!p.bprof){
+    x.fillStyle = "#888";
+    x.fillText("click one of the images above to plot that row's |Sobel_x| gradient for RGB + all 4 bands", 12, 26);
+    return;
+  }
+  // visible x-range of the synced viewports (display coords)
+  const vp = $("bvp_RGB"+i), v = p.bview, k = 4608/vp.clientWidth;
+  const x0 = Math.max(0, Math.round((0 - v.tx)/v.s*k));
+  const x1 = Math.min(4607, Math.round((vp.clientWidth - v.tx)/v.s*k));
+  const X = c=>(c-x0)/(x1-x0)*(W-70)+56;
+  const step = Math.max(1, Math.floor((x1-x0)/W/2));
+  const g0 = p.bprof.RGB;
+  const shifts = {};                              // slide-match: RGB→band best δ (trial-and-error)
+  if(p.slide && g0) BSET.forEach(b=>{
+    if(b!=="RGB" && p.bprof[b]) shifts[b] = bestShift(g0, p.bprof[b], x0, x1, 25);
+  });
+  BSET.forEach((b,bi)=>{
+    const s = p.bprof[b];
+    if(!s) return;
+    let mx = 1e-6;
+    for(let c=x0; c<=x1; c++) mx = Math.max(mx, s[c]||0);
+    const Y = g=>H-16-(g/mx)*(H-42);
+    x.strokeStyle = BCOL[b]; x.lineWidth = b==="RGB" ? 1.6 : 1.1;
+    x.globalAlpha = b==="RGB" ? 1.0 : 0.85;
+    x.beginPath();
+    for(let c=x0; c<=x1; c+=step){
+      const px = X(c), py = Y(s[c]||0);
+      c===x0 ? x.moveTo(px,py) : x.lineTo(px,py);
+    }
+    x.stroke(); x.globalAlpha = 1.0;
+    const sh = shifts[b];
+    x.fillStyle = b===p.slideBand && p.slide ? "#fff" : BCOL[b];
+    x.fillText(b + (sh ? `  du ${sh.d>=0?"+":""}${sh.d.toFixed(1)}px` : ""), 8, 18+bi*15);
+  });
+  // draw the RGB curve slid onto the selected band so the user sees the peaks land
+  if(p.slide && g0 && shifts[p.slideBand]){
+    const d = shifts[p.slideBand].d;
+    let mx = 1e-6; for(let c=x0; c<=x1; c++) mx = Math.max(mx, g0[c]||0);
+    const Y = g=>H-16-(g/mx)*(H-42);
+    x.strokeStyle = "#ffffff"; x.lineWidth = 1.4; x.setLineDash([4,3]);
+    x.beginPath();
+    for(let c=x0; c<=x1; c+=step){
+      const cs = c-d, lo = Math.floor(cs), fr = cs-lo;      // sub-pixel: interpolate shifted RGB
+      const val = (g0[lo]||0)*(1-fr) + (g0[lo+1]||0)*fr;
+      const px = X(c), py = Y(val);
+      c===x0 ? x.moveTo(px,py) : x.lineTo(px,py);
+    }
+    x.stroke(); x.setLineDash([]);
+  }
+  x.fillStyle = "#aaa";
+  const tail = p.slide && shifts[p.slideBand]
+    ? `  |  slide RGB (white dashed) by du ${shifts[p.slideBand].d>=0?"+":""}${shifts[p.slideBand].d.toFixed(1)}px → lands on ${p.slideBand} (NCC ${shifts[p.slideBand].ncc.toFixed(2)})`
+    : "  |  aligned peaks = same edge; horizontal offset RGB vs band = that row's du";
+  x.fillText(`row ${p.brow}  |  x ${x0} - ${x1} (display px)  |  each curve self-normalized` + tail, 56, 14);
+  if(p.bx !== null && p.bx >= x0 && p.bx <= x1){
+    x.strokeStyle = "#ffd40088";
+    x.beginPath(); x.moveTo(X(p.bx), 20); x.lineTo(X(p.bx), H-16); x.stroke();
+  }
+}
+const F_PX = 3594.8;   // RGB focal length in px: displacement = w/(2*pi*f) * F_PX
+const R2D = 180/Math.PI;  // display gyro rates in deg/s
+function drawSpec(i){
+  const g = picked[i].gyro, cv = $("spec"+i);
+  if(!g || !cv) return;
+  cv.width = cv.clientWidth; cv.height = cv.clientHeight;
+  const x = cv.getContext("2d"), W = cv.width, H = cv.height;
+  x.fillStyle = "#111"; x.fillRect(0,0,W,H);
+  const fmax = 500, amax = Math.max(...g.spec_a.flat(), 0.05)*1.08;
+  const X = f=>f/fmax*(W-100)+48, Y = a=>H-18-a/amax*(H-38);
+  // displacement amplitude (px) for the strongest axis, f > 50 Hz
+  const dispPx = g.spec_f.map((f,k)=> f>50 ? g.spec_a[0][k]/(2*Math.PI*f)*F_PX : null);
+  const pmax = Math.max(...dispPx.filter(v=>v!==null), 0.5)*1.15;
+  const Yp = p=>H-18-p/pmax*(H-38);
+  x.fillStyle = "rgba(255,160,40,.14)";
+  x.fillRect(X(120), 12, X(260)-X(120), H-30);
+  // strongest line above 50 Hz (below that = drift/leakage, not vibration)
+  let ipk0 = 0;
+  g.spec_a[0].forEach((a,k)=>{ if(g.spec_f[k]>=50 && a>g.spec_a[0][ipk0]) ipk0=k; });
+  const pk0 = g.spec_f[ipk0];
+  if(pk0 < 120 || pk0 > 260){          // flag peaks outside the typical band
+    x.fillStyle = "rgba(255,80,80,.15)";
+    const lo = Math.max(50, pk0-15), hi = Math.min(fmax, pk0+15);
+    x.fillRect(X(lo), 12, X(hi)-X(lo), H-30);
+  }
+  // y-axis (deg/s, left) + right axis (px displacement)
+  x.strokeStyle = "#333"; x.fillStyle = "#aaa"; x.font = "10px sans-serif";
+  [0, 0.5, 1.0].forEach(fr=>{
+    const a = amax*fr, yy = Y(a);
+    x.beginPath(); x.moveTo(48, yy); x.lineTo(W-52, yy); x.stroke();
+    x.fillText((a*R2D).toFixed(1), 6, yy+3);
+    x.fillText((pmax*fr).toFixed(1)+" px", W-46, Yp(pmax*fr)+3);
+  });
+  [["#d62728"],["#9a9a9a"],["#4da3ff"]].forEach(([col],a)=>{
+    x.strokeStyle = col; x.lineWidth = 1.4; x.beginPath();
+    g.spec_f.forEach((f,k)=>{ k?x.lineTo(X(f),Y(g.spec_a[a][k])):x.moveTo(X(f),Y(g.spec_a[a][k])); });
+    x.stroke();
+  });
+  // dashed white: displacement amplitude in px (wx axis)
+  x.strokeStyle = "#fff"; x.lineWidth = 1.2; x.setLineDash([5,4]); x.beginPath();
+  let started = false;
+  g.spec_f.forEach((f,k)=>{
+    if(dispPx[k]===null) return;
+    started ? x.lineTo(X(f),Yp(dispPx[k])) : x.moveTo(X(f),Yp(dispPx[k]));
+    started = true;
+  });
+  x.stroke(); x.setLineDash([]);
+  x.strokeStyle = "#333"; x.fillStyle = "#aaa"; x.font = "11px sans-serif";
+  [0,100,200,300,400,500].forEach(f=>{
+    x.beginPath(); x.moveTo(X(f),H-18); x.lineTo(X(f),H-14); x.stroke();
+    x.fillText(f, X(f)-8, H-4);
+  });
+  x.fillText("deg/s", 4, 12);
+  x.fillStyle = "#ddd"; x.fillText("px", W-30, 12);
+  // peak annotation: rate -> tilt angle -> px (angle = rate/(2*pi*f), so fast
+  // oscillation reverses before the camera turns far - big rate, small angle)
+  const pk = pk0, pka = g.spec_a[0][ipk0];
+  const pkdeg = pka/(2*Math.PI*pk)*R2D, pkpx = pka/(2*Math.PI*pk)*F_PX;
+  x.fillStyle = "#ddd"; x.font = "12px sans-serif";
+  const einv = g.exp_inv ? ` (1/${g.exp_inv} s)` : "";
+  x.fillText(`vibration spectrum: solid = gyro deg/s (red wx, grey wy, blue wz), dashed white = per-line displacement px`
+             + `   |   exposure ${g.exp_ms} ms${einv}` + (g.exp_ms>=1 ? " - BLUR RISK" : " - sharp regime"), 52, 12);
+  x.fillStyle = "#ffd28a";
+  x.fillText(`strongest line ${pk} Hz: ${(pka*R2D).toFixed(1)} deg/s / (2pi f) = ${pkdeg.toFixed(3)} deg = ${pkpx.toFixed(1)} px`
+             + `   |   whole band >50 Hz (energy spread over many lines): rms ${(g.vib_rms||0).toFixed(1)} px, swing ${(g.vib_p2p||0).toFixed(1)} px`
+             + `   |   full path incl. <50 Hz drift: ${(g.path_p2p||0).toFixed(0)} px`, 52, 26);
+  x.fillStyle = g.exp_ms>=1 ? "#ff9c9c" : "#9fdc9f";
+  x.fillRect(38, 4, 10, 10);
+}
+function drawGyro(i){
+  const p = picked[i], g = p.gyro;
+  if(!g) return;
+  const amp = +$("amp"+i).value; $("ampv"+i).textContent = amp;
+  const cv = $("path"+i), ctx = cv.getContext("2d");
+  ctx.fillStyle = "#111"; ctx.fillRect(0,0,cv.width,cv.height);
+  const cx = cv.width/2, cy = cv.height/2, s = amp*2.2;
+  ctx.lineWidth = 1.4;
+  for(let k=1;k<g.px_x.length;k++){
+    const hue = 250 - 210*k/g.px_x.length;
+    ctx.strokeStyle = `hsl(${hue},80%,55%)`;
+    ctx.beginPath();
+    ctx.moveTo(cx+g.px_x[k-1]*s/10, cy+g.px_y[k-1]*s/10);
+    ctx.lineTo(cx+g.px_x[k]*s/10, cy+g.px_y[k]*s/10);
+    ctx.stroke();
+  }
+  const nwin = Math.max(1, Math.round(g.exp_ms/g.dt_ms));
+  ctx.strokeStyle = "#ff3333"; ctx.lineWidth = 4;
+  for(let start of [20, 60, 100, 140]){
+    if(start+nwin >= g.px_x.length) continue;
+    ctx.beginPath();
+    ctx.moveTo(cx+g.px_x[start]*s/10, cy+g.px_y[start]*s/10);
+    for(let k=start+1;k<=start+nwin;k++)
+      ctx.lineTo(cx+g.px_x[k]*s/10, cy+g.px_y[k]*s/10);
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#ccc"; ctx.font = "12px sans-serif";
+  const einv2 = g.exp_inv ? ` (1/${g.exp_inv} s)` : "";
+  ctx.fillText(`camera pointing path (px, amplified ${amp}x) - red: ${g.exp_ms} ms${einv2} exposure sweeps`, 10, 16);
+  ctx.fillStyle = "#999";
+  ctx.fillText(`spans ${(g.path_p2p||0).toFixed(0)} px, mostly <50 Hz attitude drift (smooth - absorbed by registration);`
+               + ` vibration ripple >50 Hz: ${(g.vib_p2p||0).toFixed(1)} px swing`, 10, 32);
+  ctx.strokeStyle="#fff"; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(12, cv.height-14); ctx.lineTo(12+5*s/10, cv.height-14); ctx.stroke();
+  ctx.fillText("5 px", 14+5*s/10, cv.height-10);
+  const c2 = $("ts"+i), x2 = c2.getContext("2d");
+  x2.fillStyle="#111"; x2.fillRect(0,0,c2.width,c2.height);
+  const wmax = Math.max(...g.w.flat().map(Math.abs), 0.5);
+  ["#d62728","#9a9a9a","#4da3ff"].forEach((col,a)=>{
+    x2.strokeStyle=col; x2.lineWidth=1; x2.beginPath();
+    g.w[a].forEach((v,k)=>{
+      const X = k/(g.w[a].length-1)*c2.width, Y = c2.height/2 - v/wmax*(c2.height/2-12);
+      k?x2.lineTo(X,Y):x2.moveTo(X,Y);
+    });
+    x2.stroke();
+  });
+  x2.fillStyle="#ccc"; x2.font="12px sans-serif";
+  x2.fillText(`gyro rate (red wx, grey wy, blue wz), full scale ±${(wmax*R2D).toFixed(0)} deg/s, `
+              + `${g.t_ms[g.t_ms.length-1].toFixed(0)} ms window`, 10, 14);
+  $("ginfo"+i).textContent = `exposure ${g.exp_ms} ms${g.exp_inv ? ` (1/${g.exp_inv} s)` : ""}; `
+    + `1 kHz samples: ${g.t_ms.length}`;
+}
+// ---------------- interactive parameter tuning ----------------
+const TP = {};                                   // per-card live params
+const TDEF = {op:"sobel", blur:1.6, search:14, min_mag_pct:94, uniq_win:18,
+  match_ratio:0.5, runner_ratio:0.75, veg_max:0.45, step_y:2, subref:0,
+  link_px:4, gap_rows:12, min_len:40, trend_cut:500, min_samples:3, detrend:1};
+const TPARM = {
+  op:{t:"sel", opts:["sobel","scharr"], lab:"operator"},
+  blur:{t:"r", min:0.6, max:3, step:0.1, lab:"blur σ"},
+  search:{t:"r", min:6, max:26, step:1, lab:"search ±px"},
+  min_mag_pct:{t:"r", min:80, max:99, step:0.5, lab:"anchor gate %"},
+  uniq_win:{t:"r", min:6, max:32, step:1, lab:"uniq window"},
+  match_ratio:{t:"r", min:0.2, max:0.9, step:0.05, lab:"match ≥×ref"},
+  runner_ratio:{t:"r", min:0.5, max:0.95, step:0.05, lab:"runner-up <×"},
+  veg_max:{t:"r", min:0.1, max:0.9, step:0.05, lab:"veg max"},
+  step_y:{t:"r", min:1, max:4, step:1, lab:"row step"},
+  subref:{t:"chk", lab:"sub-pixel ref anchor"},
+  link_px:{t:"r", min:1, max:10, step:0.5, lab:"link ±px"},
+  gap_rows:{t:"r", min:2, max:20, step:1, lab:"gap rows"},
+  min_len:{t:"r", min:10, max:200, step:5, lab:"min chain rows"},
+  trend_cut:{t:"r", min:100, max:1500, step:50, lab:"detrend cutoff rows"},
+  min_samples:{t:"r", min:1, max:8, step:1, lab:"min samples/row"},
+};
+const TMKEYS = ["op","blur","search","min_mag_pct","uniq_win","match_ratio",
+  "runner_ratio","veg_max","step_y","subref"];
+const TCKEYS = ["link_px","gap_rows","min_len","trend_cut","min_samples"];
+function tActive(i){ return {4:"M", 5:"C", 6:"A"}[picked[i].tuneActive] || "M"; }
+function openTune(i,k){
+  const p = picked[i]; p.tuneActive = k;
+  if(!TP[i]) TP[i] = Object.assign({}, TDEF);
+  if(k===6) buildAblCtl(i); else buildTuneCtl(i, k===5 ? "C" : "M");
+  if(p.tuneRes){
+    drawTune(i);                                 // reuse the last result on this newly-opened tab
+    if(p.tuneRes.cmp_raw && p.tuneRes.cmp_corr)
+      cmpSet(tActive(i), i, p.tuneRes.cmp_raw, p.tuneRes.cmp_corr);
+  } else tuneRun(i, k===6 && p.ablMetrics);
+}
+function buildAblCtl(i){
+  const tp = TP[i], p = picked[i];
+  const tog = (k,lab,onv,offv,cur)=>`<label class="tp"><input type="checkbox" ${cur?"checked":""} `
+    + `onchange="tset(${i},'${k}',this.checked?${onv}:${offv})"> ${lab}</label>`;
+  let h = `<div class="trow" style="gap:16px;flex-wrap:wrap">`
+    + tog("subref", "sub-pixel ref anchor", 1, 0, tp.subref != 0)
+    + tog("detrend", "detrend (500-row high-pass)", 1, 0, (tp.detrend ?? 1) != 0)
+    + tog("veg_max", "veg mask", 0.45, 1, tp.veg_max < 1)
+    + `<label class="tp">operator <select onchange="tset(${i},'op',this.value)">`
+      + ["sobel","scharr"].map(o=>`<option ${tp.op===o?"selected":""}>${o}</option>`).join("") + `</select></label>`
+    + `<label class="tp" style="color:#8fd6a0"><input type="checkbox" ${p.ablMetrics?"checked":""} `
+      + `onchange="picked[${i}].ablMetrics=this.checked; tuneRun(${i},this.checked)"> with metrics (slower)</label>`
+    + `</div>`;
+  h += `<div class="tctl">` + ["blur","search","min_mag_pct","min_len","trend_cut"].map(k=>{
+    const m = TPARM[k];
+    return `<label class="tp">${m.lab} <input type="range" min="${m.min}" max="${m.max}" step="${m.step}" `
+      + `value="${tp[k]}" oninput="tset(${i},'${k}',+this.value,'${k}A${i}')">`
+      + `<span class="vv" id="vv_${k}A${i}">${tp[k]}</span></label>`;
+  }).join("") + `</div>`;
+  $("ablctl"+i).innerHTML = h;
+}
+function buildTuneCtl(i, T){
+  const keys = T==="C" ? TCKEYS : TMKEYS, tp = TP[i];
+  $("tctl"+T+i).innerHTML = keys.map(k=>{
+    const m = TPARM[k];
+    if(m.t==="sel") return `<label class="tp">${m.lab} <select onchange="tset(${i},'${k}',this.value)">`
+      + m.opts.map(o=>`<option ${tp[k]===o?"selected":""}>${o}</option>`).join("") + `</select></label>`;
+    if(m.t==="chk") return `<label class="tp"><input type="checkbox" ${tp[k]?"checked":""} `
+      + `onchange="tset(${i},'${k}',this.checked?1:0)"> ${m.lab}</label>`;
+    return `<label class="tp">${m.lab} <input type="range" min="${m.min}" max="${m.max}" step="${m.step}" `
+      + `value="${tp[k]}" oninput="tset(${i},'${k}',+this.value,'${k}${T}${i}')">`
+      + `<span class="vv" id="vv_${k}${T}${i}">${tp[k]}</span></label>`;
+  }).join("");
+}
+function tset(i,k,v,vid){
+  TP[i][k] = v;
+  if(vid){ const e = $("vv_"+vid); if(e) e.textContent = v; }
+  clearTimeout(picked[i].tuneT);
+  picked[i].tuneT = setTimeout(()=>tuneRun(i, tActive(i)==="A" && picked[i].ablMetrics), 320);
+}
+function tuneReset(i){
+  TP[i] = Object.assign({}, TDEF);
+  buildTuneCtl(i, "M"); buildTuneCtl(i, "C"); buildAblCtl(i);
+  tuneRun(i, tActive(i)==="A" && picked[i].ablMetrics);
+}
+function tunePin(i){ picked[i].tuneBase = picked[i].tuneRes; drawTune(i); }
+function tuneRun(i, score){
+  const p = picked[i], tp = TP[i], T = tActive(i);
+  $("tstat"+T+i).textContent = score ? "scoring corrected image…" : "computing…";
+  const q = new URLSearchParams(Object.assign({cl:p.cl, fl:p.fl, name:p.name,
+    score:score?1:0, crop:1}, tp)).toString();
+  fetch("/api/tune?"+q).then(r=>r.json()).then(j=>{
+    p.tuneRes = j; drawTune(i);
+    let s = `samples ${j.nsamp} · rows ${j.cov} · chains ${j.kept} kept / ${j.dropped} dropped`
+      + ` · signal rms ${j.sig_rms} p2p ${j.sig_p2p} · |du| ${j.meas_duabs}`;
+    if(j.cm_mean !== undefined) s += ` · chains-resid ${j.cm_mean}/${j.cm_rms}`;
+    if(j.probe !== undefined && j.probe !== null) s += ` · probe-NIR ${j.probe}`;
+    $("tstat"+T+i).textContent = s;
+    if(j.cmp_raw && j.cmp_corr) cmpSet(T, i, j.cmp_raw, j.cmp_corr);
+  }).catch(e=>{ $("tstat"+T+i).textContent = "error: " + e; });
+}
+// ---- before/after comparison: RAW | corrected side-by-side, synced pan/zoom (Bands-style) ----
+const CMP = {};                                   // key `${T}${i}` -> {s,tx,ty,ready}
+function cmpKey(T,i){ return T+""+i; }
+function cmpSet(T,i,rawSrc,corrSrc){
+  const k = cmpKey(T,i), box = $("cmp"+k); if(!box) return;
+  CMP[k] = CMP[k] || {s:1, tx:0, ty:0, ready:false};
+  box.classList.add("on");
+  $("cmpraw"+k).src = rawSrc; $("cmpcorr"+k).src = corrSrc;
+  CMP[k].ready = true;
+  cmpApplyView(T,i);                              // keep the current AOI across param changes
+}
+function cmpApplyView(T,i){
+  const k = cmpKey(T,i), st = CMP[k]; if(!st) return;
+  const t = `translate(${st.tx.toFixed(1)}px,${st.ty.toFixed(1)}px) scale(${st.s})`;
+  const a = $("cmpraw"+k), b = $("cmpcorr"+k);
+  if(a) a.style.transform = t;
+  if(b) b.style.transform = t;
+}
+function cmpWire(T,i){                             // wire both panes to one shared view (synced)
+  const k = cmpKey(T,i), box = $("cmp"+k);
+  if(!box || box.dataset.wired) return; box.dataset.wired = "1";
+  const st = ()=> CMP[k] || (CMP[k] = {s:1, tx:0, ty:0, ready:false});
+  box.querySelectorAll(".cmppane").forEach(pane=>{
+    pane.addEventListener("wheel", e=>{
+      e.preventDefault(); const s = st(), r = pane.getBoundingClientRect();
+      const mx = e.clientX-r.left, my = e.clientY-r.top, f = e.deltaY < 0 ? 1.25 : 0.8;
+      const ns = Math.min(30, Math.max(1, s.s*f));
+      s.tx = mx - (mx - s.tx)*(ns/s.s); s.ty = my - (my - s.ty)*(ns/s.s); s.s = ns;
+      if(ns === 1){ s.tx = s.ty = 0; }             // snap back to fit at 1x
+      cmpApplyView(T,i);
+    }, {passive:false});
+    let drag = null;
+    pane.addEventListener("pointerdown", e=>{
+      drag = {x:e.clientX, y:e.clientY}; pane.classList.add("grab");
+      pane.setPointerCapture(e.pointerId);
+    });
+    pane.addEventListener("pointermove", e=>{
+      if(!drag) return; const s = st();
+      s.tx += e.clientX-drag.x; s.ty += e.clientY-drag.y; drag = {x:e.clientX, y:e.clientY};
+      cmpApplyView(T,i);
+    });
+    const end = ()=>{ drag = null; pane.classList.remove("grab"); };
+    pane.addEventListener("pointerup", end); pane.addEventListener("pointercancel", end);
+    pane.addEventListener("dblclick", ()=>{ const s = st(); s.s = 1; s.tx = s.ty = 0; cmpApplyView(T,i); });
+  });
+}
+function tplot(x, sig, X, Y, col, w){
+  x.strokeStyle = col; x.lineWidth = w; x.beginPath();
+  sig.forEach((v,k)=>{ const px = X(k), py = Y(v); k ? x.lineTo(px,py) : x.moveTo(px,py); });
+  x.stroke();
+}
+function drawTune(i){
+  const p = picked[i], j = p.tuneRes; if(!j) return;
+  const T = tActive(i), cv = $("tchart"+T+i); if(!cv) return;
+  cv.width = cv.clientWidth;
+  const x = cv.getContext("2d"), W = cv.width, H = cv.height;
+  x.fillStyle = "#111"; x.fillRect(0,0,W,H); x.font = "10px sans-serif";
+  const sig = j.sig, n = sig.length;
+  let amax = 1e-6; const arr = sig.concat(p.tuneBase ? p.tuneBase.sig : []);
+  arr.forEach(v=>amax = Math.max(amax, Math.abs(v))); amax *= 1.12;
+  const X = r=>44 + r/(n-1)*(W-56), Y = v=>H/2 - v/amax*(H/2-14);
+  x.strokeStyle = "#333"; x.beginPath(); x.moveTo(44,Y(0)); x.lineTo(W-12,Y(0)); x.stroke();
+  x.fillStyle = "#888";
+  x.fillText("+"+amax.toFixed(1), 4, Y(amax)+9);
+  x.fillText("−"+amax.toFixed(1), 4, Y(-amax)-2);
+  x.fillText("du px", 6, 11);
+  if(p.tuneBase) tplot(x, p.tuneBase.sig, X, Y, "#7f8a95", 1);
+  tplot(x, sig, X, Y, "#3fa7ff", 1.7);
+  x.fillStyle = "#3fa7ff"; x.fillText("current", W-64, 11);
+  if(p.tuneBase){ x.fillStyle = "#7f8a95"; x.fillText("pinned", W-120, 11); }
+  x.fillStyle = "#aaa"; x.fillText("image row → (0 – 3456)", W/2-52, H-3);
+}
+</script>

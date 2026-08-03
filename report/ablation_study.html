@@ -1,0 +1,294 @@
+<title>Jello correction — parameter ablation study</title>
+<style>
+:root{
+  --paper:#f6f8fa; --card:#ffffff; --ink:#1d2733; --muted:#5c6b7a;
+  --accent:#2b6fb0; --accent-soft:#e3edf6; --green:#2f8f5b; --green-soft:#e4f2ea;
+  --amber:#a97a18; --amber-soft:#f7efdc; --red:#b0452e; --red-soft:#f6e6e1;
+  --line:#c9d3dc; --rail:#9fb4c6; --grid:#e6ecf1;
+  --mono:ui-monospace,Consolas,"Cascadia Mono",monospace;
+}
+@media (prefers-color-scheme:dark){:root{
+  --paper:#0f151c; --card:#161e27; --ink:#dbe4ec; --muted:#8fa1b1;
+  --accent:#69a9dd; --accent-soft:#1b2c3d; --green:#5cb98a; --green-soft:#15291f;
+  --amber:#d3a24a; --amber-soft:#2d2410; --red:#d97b62; --red-soft:#331a13;
+  --line:#2b3947; --rail:#3d5063; --grid:#1c2733;
+}}
+:root[data-theme="dark"]{
+  --paper:#0f151c; --card:#161e27; --ink:#dbe4ec; --muted:#8fa1b1;
+  --accent:#69a9dd; --accent-soft:#1b2c3d; --green:#5cb98a; --green-soft:#15291f;
+  --amber:#d3a24a; --amber-soft:#2d2410; --red:#d97b62; --red-soft:#331a13;
+  --line:#2b3947; --rail:#3d5063; --grid:#1c2733;
+}
+:root[data-theme="light"]{
+  --paper:#f6f8fa; --card:#ffffff; --ink:#1d2733; --muted:#5c6b7a;
+  --accent:#2b6fb0; --accent-soft:#e3edf6; --green:#2f8f5b; --green-soft:#e4f2ea;
+  --amber:#a97a18; --amber-soft:#f7efdc; --red:#b0452e; --red-soft:#f6e6e1;
+  --line:#c9d3dc; --rail:#9fb4c6; --grid:#e6ecf1;
+}
+*{box-sizing:border-box}
+body{background:var(--paper);color:var(--ink);margin:0;
+  font:15px/1.6 "Segoe UI",system-ui,-apple-system,sans-serif}
+main{max-width:940px;margin:0 auto;padding:44px 22px 90px}
+.eyebrow{font:600 11px/1 var(--mono);letter-spacing:.15em;text-transform:uppercase;
+  color:var(--accent);margin:0 0 10px}
+h1{font-size:30px;line-height:1.15;margin:0 0 8px;letter-spacing:-.02em;text-wrap:balance}
+.sub{color:var(--muted);margin:0 0 26px;max-width:66ch;font-size:15.5px}
+h2{font-size:19px;margin:40px 0 6px;letter-spacing:-.01em}
+h2 .n{font:600 12px/1 var(--mono);color:var(--accent);margin-right:10px}
+p{margin:10px 0;max-width:72ch}
+.lead{color:var(--muted)}
+b{color:var(--ink)}
+code{font:12.5px var(--mono);background:var(--accent-soft);border-radius:4px;padding:0 5px}
+.stats{display:flex;gap:12px;flex-wrap:wrap;margin:22px 0 6px}
+.stat{flex:1;min-width:150px;background:var(--card);border:1px solid var(--line);
+  border-radius:11px;padding:15px 17px}
+.stat .k{font:600 10.5px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.stat .v{font-size:27px;font-weight:700;margin-top:7px;letter-spacing:-.02em;
+  font-variant-numeric:tabular-nums}
+.stat .v.good{color:var(--green)} .stat .s{font-size:12.5px;color:var(--muted);margin-top:2px}
+.verdict{background:var(--green-soft);border:1px solid color-mix(in srgb,var(--green) 40%,var(--line));
+  border-radius:11px;padding:16px 20px;margin:26px 0;font-size:15px}
+.verdict b{color:var(--green)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:16px 0}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 12px}
+.tabs button{font:13px/1 "Segoe UI",sans-serif;background:transparent;color:var(--muted);
+  border:1px solid var(--line);border-radius:7px;padding:7px 12px;cursor:pointer}
+.tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+canvas{width:100%;display:block}
+.chartwrap{position:relative}
+.tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--rail);
+  border-radius:7px;padding:6px 9px;font:11.5px/1.45 var(--mono);color:var(--ink);
+  box-shadow:0 4px 14px #0003;opacity:0;transition:opacity .1s;white-space:nowrap;z-index:5}
+.leg{display:flex;gap:18px;font-size:12.5px;color:var(--muted);margin:8px 2px 0}
+.leg span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:12px;height:4px;border-radius:2px;display:inline-block}
+.abl{display:grid;grid-template-columns:1fr;gap:9px;margin-top:6px}
+.arow{display:grid;grid-template-columns:200px 1fr auto;gap:14px;align-items:center}
+@media(max-width:620px){.arow{grid-template-columns:1fr}}
+.arow .name{font-size:13.5px}
+.arow .name .vd{font:600 10.5px/1 var(--mono);text-transform:uppercase;letter-spacing:.08em;
+  display:block;margin-top:3px}
+.vd.keep{color:var(--green)} .vd.no{color:var(--red)} .vd.wash{color:var(--muted)}
+.bars{position:relative;height:34px}
+.pill{font:12px/1.6 var(--mono);border-radius:6px;padding:1px 9px;white-space:nowrap;
+  font-variant-numeric:tabular-nums}
+table{border-collapse:collapse;width:100%;font-size:13.5px;margin:8px 0;
+  font-variant-numeric:tabular-nums}
+th,td{padding:7px 12px;text-align:left;border-bottom:1px solid var(--line)}
+th{font:600 10.5px/1.5 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+td.n{text-align:right} .good{color:var(--green)} .bad{color:var(--red)} .mut{color:var(--muted)}
+.rec{display:flex;gap:12px;align-items:flex-start;margin:11px 0}
+.rec .ic{flex:none;width:24px;height:24px;border-radius:6px;display:grid;place-items:center;
+  font:700 13px/1 var(--mono);color:#fff;margin-top:1px}
+.rec .ic.k{background:var(--green)} .rec .ic.n{background:var(--red)} .rec .ic.o{background:var(--amber)}
+.foot{color:var(--muted);font-size:12.5px;margin-top:38px;border-top:1px solid var(--line);padding-top:14px}
+.themebtn{position:fixed;top:14px;right:14px;background:var(--card);border:1px solid var(--line);
+  color:var(--muted);border-radius:8px;padding:6px 10px;font-size:12px;cursor:pointer;z-index:9}
+</style>
+<button class="themebtn" onclick="toggleTheme()">◑ theme</button>
+<main>
+<p class="eyebrow">Sequoia RGB · rolling-shutter jello · parameter ablation</p>
+<h1>Which knobs actually matter?</h1>
+<p class="sub">A one-factor-at-a-time sweep of the jello-correction pipeline across 23 hard and typical
+c13 captures — 552 full corrections, each scored by a self-consistency metric <em>and</em> an
+independent one, with coverage tracked. The question behind it: are the pipeline's hand-set thresholds
+load-bearing, already optimal, or hiding easy gains?</p>
+
+<div class="stats">
+  <div class="stat"><div class="k">correction vs raw · chains</div><div class="v good" id="s-cm">−0.97 px</div><div class="s" id="s-cmw">20/23 frames improved</div></div>
+  <div class="stat"><div class="k">correction vs raw · probe-NIR</div><div class="v good" id="s-pr">−0.12 px</div><div class="s" id="s-prw">16/23 frames improved</div></div>
+  <div class="stat"><div class="k">corrections scored</div><div class="v">552</div><div class="s">9 factors, OFAT</div></div>
+  <div class="stat"><div class="k">frames · flights</div><div class="v">23 · 10</div><div class="s">wobble 11.0–14.7</div></div>
+</div>
+
+<div class="verdict"><b>Verdict — keep the production defaults.</b> Every core parameter already sits at
+or beside its sensitivity optimum, and no single change improves both metrics on a majority of frames.
+The only defensible tweak is nudging the detrend cutoff 500→800 rows (~0.02 px, probe-neutral). Real
+gains need <em>structural</em> changes, not knob-turning.</div>
+
+<h2><span class="n">01</span>Per-parameter sensitivity</h2>
+<p class="lead">Paired change vs each frame's own production baseline (so frame difficulty cancels).
+Down is better on both curves. The green line marks the current default. Pick a knob:</p>
+<div class="card">
+  <div class="tabs" id="factabs"></div>
+  <div class="chartwrap"><canvas id="sens" height="320"></canvas><div class="tip" id="tip1"></div></div>
+  <div class="leg">
+    <span><span class="dot" style="background:var(--accent)"></span>Δ chains-residual (self-consistency)</span>
+    <span><span class="dot" style="background:var(--red)"></span>Δ probe-vs-NIR (independent)</span>
+    <span><span class="dot" style="background:var(--green)"></span>default</span>
+  </div>
+  <p class="lead" id="factnote" style="margin:12px 2px 0;font-size:13.5px"></p>
+</div>
+
+<h2><span class="n">02</span>Component ablations</h2>
+<p class="lead">Turning a component off (or swapping the operator). Two of these are the pipeline's
+most-questioned pieces — and the independent metric vindicates both.</p>
+<div class="card"><div class="abl" id="ablrows"></div></div>
+
+<h2><span class="n">03</span>The coverage confound</h2>
+<p>Read every result together and one pattern dominates: <b>almost every setting that lowers the
+chains-residual does it by measuring more rows</b> — a looser gate, a wider search, shorter chains, no
+veg mask. Plot the paired change in coverage against the paired change in chains-residual and the
+trend is unmistakable: more samples ⇒ lower chains-residual, essentially for free. But that
+"improvement" is the matcher grading its own homework — the <b>independent</b> probe-vs-NIR almost never
+confirms it.</p>
+<div class="card">
+  <div class="chartwrap"><canvas id="scatter" height="300"></canvas><div class="tip" id="tip2"></div></div>
+  <p class="lead" style="margin:12px 2px 0;font-size:13.5px">Each dot is one OFAT setting: x = extra rows
+  measured vs baseline, y = change in chains-residual. The downward cloud is the confound. This is the
+  same mechanism that produced the earlier false "sub-pixel anchor" win — seen here across nine
+  parameters at once. <b>Chains-residual alone is not a safe optimization target on this pipeline.</b></p>
+</div>
+
+<h2><span class="n">04</span>Recommendations</h2>
+<div class="card">
+  <div class="rec"><div class="ic k">✓</div><div><b>Keep all defaults.</b> Blur σ 1.6, search ±14, anchor-gate 94 %, min-chain 40 rows, detrend-cutoff 500 rows — each at its sensitivity minimum.</div></div>
+  <div class="rec"><div class="ic o">~</div><div><b>Optional, low-risk:</b> detrend cutoff 500 → 800 rows (−0.02 px chains, probe-neutral). Marginal; re-confirm before adopting.</div></div>
+  <div class="rec"><div class="ic n">✕</div><div><b>Do not adopt:</b> sub-pixel reference anchor, Scharr, looser gate, wider search, shorter chains — each trades a small self-consistency gain for a probe regression or a coverage confound.</div></div>
+  <div class="rec"><div class="ic o">→</div><div><b>Where real gains live (not OFAT):</b> contrast-<b>polarity</b> handling and <b>phase-congruency</b> cross-spectral matching — they change <em>what</em> is measured, so they can move the independent probe. Each needs its own coverage-controlled A/B.</div></div>
+  <div class="rec"><div class="ic n">!</div><div><b>Model limit, not a knob:</b> frames dominated by object motion during readout (e.g. capture 0191, wind-blown fabric: chains +1.18 vs raw) are over-corrected by a row-common warp. The fix is a per-region coherence gate, not a threshold.</div></div>
+</div>
+
+<h2><span class="n">05</span>Method &amp; limitations</h2>
+<p class="lead"><b>Protocol.</b> Frames chosen from all 1,591 c13 captures by a cheap RGB-only hardness
+proxy (hardest + median per flight). Each setting builds the complete correction (4-band edge measure →
+chain-link + detrend → per-row median → image warp) and is scored by (a) <b>chains-residual</b> —
+row-median RMS of corrected-vs-RED edge samples, graded with a fixed evaluator so no setting grades its
+own homework; (b) <b>probe-vs-NIR</b> — an independent NCC-vs-NIR path on coherent tiles; (c)
+<b>coverage</b>. Reported as paired Δ vs each frame's baseline.</p>
+<p class="lead"><b>Limits.</b> chains-residual is self-referential (mitigated by the fixed judge + the
+independent probe, but the confound shows it must never be optimized alone); OFAT does not probe
+interactions; 23 frames from one cluster (c13). The hardness proxy is used only for frame selection,
+never for a conclusion.</p>
+
+<div class="foot">Generated from <code>ofat_ablation.py</code> (552 corrections) + <code>ofat_report.py</code>.
+Explore any frame interactively in the inspector app's <b>Tune: ablation</b> tab. Companion:
+the full correction-pipeline walkthrough artifact.</div>
+</main>
+<script>
+AGG={"rows":[["blur","0.8",0.091,0.037,-26.739,0.043,23],["blur","1.2",0.068,0.056,-14.435,0.087,23],["blur","2.0",-0.029,0.006,5.304,0.13,23],["blur","2.6",0.147,0.006,1.652,0.174,23],["op","scharr",0.03,-0.003,-0.391,0.261,23],["search","8",0.374,0.022,-114.304,0.043,23],["search","11",0.142,0.013,-40.739,0.174,23],["search","18",-0.023,0.042,43.435,0.174,23],["search","24",-0.015,0.042,80.696,0.087,23],["min_mag_pct","88",-0.089,0.018,21.957,0.217,23],["min_mag_pct","91",-0.049,0.016,15.739,0.261,23],["min_mag_pct","96",0.006,0.009,-19.522,0.174,23],["min_mag_pct","98",0.153,0.024,-63.217,0.13,23],["subref","1",-0.016,0.01,15.478,0.391,23],["veg_max","1.0",-0.088,0.028,19.304,0.348,23],["detrend","0",0.123,0.004,0.0,0.13,23],["min_len","20",0.006,0.042,246.217,0.174,23],["min_len","80",0.46,0.061,-171.174,0.043,23],["min_len","120",0.59,0.077,-271.174,0.043,23],["trend_cut","250.0",0.037,-0.005,0.0,0.174,23],["trend_cut","800.0",-0.024,0.005,0.0,0.391,23],["trend_cut","1200.0",-0.026,0.01,0.0,0.391,23]],"corr_vs_raw":{"cm":-0.974,"probe":-0.119,"cm_win":"20/23","probe_win":"16/23"}};
+
+const R=AGG.rows;
+const tok=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const DPR=Math.max(1,window.devicePixelRatio||1);
+function setup(cv){const w=cv.clientWidth,h=cv.height;cv.width=w*DPR;cv.height=h*DPR;
+  const x=cv.getContext('2d');x.setTransform(DPR,0,0,DPR,0,0);x.clearRect(0,0,w,h);return[x,w,h];}
+
+const FACTS=[["blur","blur σ",1.6],["search","search ±px",14],["min_mag_pct","anchor gate %",94],
+  ["min_len","min chain rows",40],["trend_cut","detrend cutoff rows",500]];
+const NOTES={blur:"U-shaped with the minimum at ≈1.6–2.0. Sharper or blurrier both localize worse. Default optimal.",
+  search:"A steep penalty below ±14 (the window truncates real displacements); wider only gains via extra coverage while the probe worsens. The ±14 knee is the right compromise.",
+  min_mag_pct:"A looser gate adds coverage and lowers chains — but the probe won't confirm, and tightening (98) collapses coverage. Default is a hair conservative.",
+  min_len:"Longer chains are strictly worse as coverage collapses; shorter matches default chains but the probe worsens. 40 is the sweet spot.",
+  trend_cut:"Below 500 over-cuts into the jello band; 800–1200 is marginally better with a flat probe — the one probe-neutral tweak found."};
+let curFac="blur";
+
+function drawSens(){
+  const [x,w,h]=setup(document.getElementById('sens'));
+  const def=FACTS.find(f=>f[0]==curFac)[2];
+  let pts=R.filter(r=>r[0]==curFac).map(r=>({v:+r[1],cm:r[2],pr:r[3]}));
+  pts.push({v:def,cm:0,pr:0,def:true});
+  pts.sort((a,b)=>a.v-b.v);
+  const xs=pts.map(p=>p.v), ally=pts.flatMap(p=>[p.cm,p.pr]);
+  const xmin=Math.min(...xs),xmax=Math.max(...xs);
+  let ymin=Math.min(...ally,0),ymax=Math.max(...ally,0);const pad=(ymax-ymin)*.15+.02;ymin-=pad;ymax+=pad;
+  const L=54,Rp=16,T=16,B=34;
+  const X=v=>L+(v-xmin)/(xmax-xmin||1)*(w-L-Rp), Y=v=>T+(ymax-v)/(ymax-ymin)*(h-T-B);
+  // grid + zero line
+  x.strokeStyle=tok('--grid');x.lineWidth=1;
+  for(let i=0;i<=4;i++){const yy=T+i/4*(h-T-B);x.beginPath();x.moveTo(L,yy);x.lineTo(w-Rp,yy);x.stroke();}
+  x.strokeStyle=tok('--rail');x.lineWidth=1.2;x.beginPath();x.moveTo(L,Y(0));x.lineTo(w-Rp,Y(0));x.stroke();
+  x.fillStyle=tok('--muted');x.font='11px '+tok('--mono');x.textAlign='right';
+  x.fillText('+'+ymax.toFixed(2),L-6,Y(ymax)+4);x.fillText(ymin.toFixed(2),L-6,Y(ymin)+4);x.fillText('0',L-6,Y(0)+4);
+  x.textAlign='center';for(const p of pts)x.fillText(p.v,X(p.v),h-12);
+  x.save();x.translate(13,(T+h-B)/2);x.rotate(-Math.PI/2);x.fillText('mean Δ vs default (px)',0,0);x.restore();
+  // default marker
+  x.strokeStyle=tok('--green');x.setLineDash([4,3]);x.beginPath();x.moveTo(X(def),T);x.lineTo(X(def),h-B);x.stroke();x.setLineDash([]);
+  const line=(key,col)=>{x.strokeStyle=col;x.lineWidth=2;x.beginPath();
+    pts.forEach((p,i)=>{const px=X(p.v),py=Y(p[key]);i?x.lineTo(px,py):x.moveTo(px,py);});x.stroke();
+    for(const p of pts){x.fillStyle=p.def?tok('--green'):col;x.beginPath();x.arc(X(p.v),Y(p[key]),p.def?4.5:3.4,0,7);x.fill();}};
+  line('pr',tok('--red'));line('cm',tok('--accent'));
+  document.getElementById('sens')._pts={pts,X,Y};
+  document.getElementById('factnote').textContent=NOTES[curFac];
+}
+
+function drawScatter(){
+  const [x,w,h]=setup(document.getElementById('scatter'));
+  const pts=R.map(r=>({f:r[0],v:r[1],dcov:r[4],dcm:r[2]}));
+  const cx=pts.map(p=>p.dcov),cy=pts.map(p=>p.dcm);
+  const xmin=Math.min(...cx),xmax=Math.max(...cx),ymin=Math.min(...cy,0),ymax=Math.max(...cy);
+  const L=54,Rp=16,T=14,B=40;
+  const X=v=>L+(v-xmin)/(xmax-xmin||1)*(w-L-Rp), Y=v=>T+(ymax-v)/((ymax-ymin)||1)*(h-T-B);
+  x.strokeStyle=tok('--grid');x.lineWidth=1;
+  for(let i=0;i<=4;i++){const yy=T+i/4*(h-T-B);x.beginPath();x.moveTo(L,yy);x.lineTo(w-Rp,yy);x.stroke();}
+  x.strokeStyle=tok('--rail');x.beginPath();x.moveTo(L,Y(0));x.lineTo(w-Rp,Y(0));x.stroke();
+  if(xmin<0&&xmax>0){x.beginPath();x.moveTo(X(0),T);x.lineTo(X(0),h-B);x.stroke();}
+  // trend line (least squares)
+  const n=pts.length,sx=cx.reduce((a,b)=>a+b,0),sy=cy.reduce((a,b)=>a+b,0);
+  const sxx=cx.reduce((a,b)=>a+b*b,0),sxy=cx.reduce((a,b,i)=>a+b*cy[i],0);
+  const m=(n*sxy-sx*sy)/(n*sxx-sx*sx||1),c=(sy-m*sx)/n;
+  x.strokeStyle=tok('--amber');x.lineWidth=1.6;x.setLineDash([6,4]);
+  x.beginPath();x.moveTo(X(xmin),Y(m*xmin+c));x.lineTo(X(xmax),Y(m*xmax+c));x.stroke();x.setLineDash([]);
+  for(const p of pts){x.fillStyle=tok('--accent');x.globalAlpha=.8;
+    x.beginPath();x.arc(X(p.dcov),Y(p.dcm),4,0,7);x.fill();}
+  x.globalAlpha=1;x.fillStyle=tok('--muted');x.font='11px '+tok('--mono');
+  x.textAlign='center';x.fillText('Δ coverage (rows measured vs baseline) →',(L+w-Rp)/2,h-10);
+  x.textAlign='right';x.fillText('+'+ymax.toFixed(2),L-6,Y(ymax)+4);x.fillText(ymin.toFixed(2),L-6,Y(ymin)+4);
+  x.save();x.translate(13,(T+h-B)/2);x.rotate(-Math.PI/2);x.textAlign='center';
+  x.fillText('Δ chains-residual (px)',0,0);x.restore();
+  document.getElementById('scatter')._pts={pts,X,Y};
+}
+
+const ABL=[
+  ["subref","1","sub-pixel reference anchor","within noise; probe declines to confirm","wash"],
+  ["op","scharr","operator Sobel → Scharr","a wash — the σ=1.6 pre-blur dominates","wash"],
+  ["veg_max","1.0","veg mask OFF","chains better but probe worse → mask JUSTIFIED","keep"],
+  ["detrend","0","detrend high-pass OFF","chains much worse → detrend JUSTIFIED","keep"]];
+function drawAbl(){
+  const host=document.getElementById('ablrows');host.innerHTML='';
+  const all=ABL.map(a=>{const r=R.find(r=>r[0]==a[0]&&r[1]==a[1]);return {a,cm:r[2],pr:r[3]};});
+  const mx=Math.max(...all.flatMap(o=>[Math.abs(o.cm),Math.abs(o.pr)]))*1.1;
+  for(const o of all){
+    const row=document.createElement('div');row.className='arow';
+    const sign=v=>(v<0?'good':'bad');
+    row.innerHTML=`<div class="name">${o.a[2]}<span class="vd ${o.a[4]}">${o.a[3]}</span></div>
+      <div class="bars"><canvas height="34"></canvas></div>
+      <div style="display:flex;gap:6px"><span class="pill" style="background:var(--accent-soft);color:var(--accent)">chains ${o.cm>0?'+':''}${o.cm.toFixed(2)}</span>
+      <span class="pill" style="background:var(--red-soft);color:var(--red)">probe ${o.pr>0?'+':''}${o.pr.toFixed(2)}</span></div>`;
+    host.appendChild(row);
+    const cv=row.querySelector('canvas');cv.style.width='100%';
+    const [x,w,h]=setup(cv);const mid=w/2;
+    x.strokeStyle=tok('--rail');x.beginPath();x.moveTo(mid,2);x.lineTo(mid,h-2);x.stroke();
+    const bar=(v,yy,col)=>{const bw=v/mx*(w/2-6);x.fillStyle=col;
+      x.fillRect(v<0?mid+bw:mid,yy,Math.abs(bw),11);};
+    bar(o.cm,4,tok('--accent'));bar(o.pr,19,tok('--red'));
+  }
+}
+
+// tooltips
+function hookTip(cvId,tipId,fmt){
+  const cv=document.getElementById(cvId),tip=document.getElementById(tipId);
+  cv.onmousemove=e=>{const d=cv._pts;if(!d)return;const rc=cv.getBoundingClientRect();
+    const mx=e.clientX-rc.left,my=e.clientY-rc.top;let best=null,bd=18;
+    for(const p of d.pts){const dx=d.X(p.dcov!==undefined?p.dcov:p.v)-mx,dy=d.Y(p.dcm!==undefined?p.dcm:p.cm)-my;
+      const dd=Math.hypot(dx,dy);if(dd<bd){bd=dd;best=p;}}
+    if(best){tip.innerHTML=fmt(best);tip.style.left=(mx+12)+'px';tip.style.top=(my-8)+'px';tip.style.opacity=1;}
+    else tip.style.opacity=0;};
+  cv.onmouseleave=()=>tip.style.opacity=0;
+}
+
+function tabs(){const h=document.getElementById('factabs');h.innerHTML='';
+  FACTS.forEach(f=>{const b=document.createElement('button');b.textContent=f[1];
+    if(f[0]==curFac)b.className='on';b.onclick=()=>{curFac=f[0];tabs();drawSens();};h.appendChild(b);});}
+
+function drawAll(){tabs();drawSens();drawScatter();drawAbl();}
+function toggleTheme(){const r=document.documentElement;
+  const cur=r.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
+  r.setAttribute('data-theme',cur==='dark'?'light':'dark');drawAll();}
+window.addEventListener('resize',drawAll);
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change',drawAll);
+new MutationObserver(drawAll).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+drawAll();
+hookTip('sens','tip1',p=>`${FACTS.find(f=>f[0]==curFac)[1]} = <b>${p.v}</b>${p.def?' (default)':''}<br>Δchains ${p.cm>0?'+':''}${p.cm.toFixed(3)}<br>Δprobe ${p.pr>0?'+':''}${p.pr.toFixed(3)}`);
+hookTip('scatter','tip2',p=>`${p.f} = ${p.v}<br>Δcoverage ${p.dcov>0?'+':''}${p.dcov.toFixed(0)} rows<br>Δchains ${p.dcm>0?'+':''}${p.dcm.toFixed(3)}`);
+</script>

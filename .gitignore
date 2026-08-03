@@ -1,0 +1,21 @@
+# allowlist: this project directory holds many GB of imagery outputs that do
+# not belong in git — ignore everything, then re-include the curated set
+/*
+!/.gitignore
+!/README.md
+!/PLUMB/
+!/PLUMB_fork/
+!/paper/
+!/report/
+!/rs_correct/
+!/changelog_tools/
+!/inspector_app/
+/inspector_app/*
+!/inspector_app/app.py
+!/inspector_app/index.html
+
+# global excludes inside the included set
+__pycache__/
+*.pyc
+*.log
+.ipynb_checkpoints/
