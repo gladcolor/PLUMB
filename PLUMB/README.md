@@ -12,6 +12,13 @@ no video — the reference sensor already ships inside the camera.
 Sample capture included in this repository — reproduce this exact image with
 one command below.*
 
+## The problem
+
+![jello artefact in raw RGB](docs/symptom.jpg)
+
+*Three crops of raw Sequoia RGB (3 m scale bar). Walls, roof sheets and fences
+that are straight on the ground come out as waves.*
+
 ## The idea in one paragraph
 
 Cameras like the Parrot Sequoia pair a high-resolution **rolling-shutter**
@@ -26,7 +33,42 @@ applies that measurement — *without fitting any motion model*, because the
 vibration is non-stationary within a frame and any compact model throws away
 half to four-fifths of the signal (paper, Section 5.4).
 
+![rolling-shutter RGB vs global-shutter RED band](docs/principle.jpg)
+
+*The same scene at the same instant: the rolling-shutter RGB frame (left) is
+wavy, the global-shutter RED band (right) is straight. That straight band is
+the reference PLUMB measures against.*
+
+![why the rows sway](docs/mechanism.png)
+
+*Why waves: (a) the airframe vibrates through many cycles while the rows are
+read out one after another over 164 ms; (b) each row therefore lands at a
+different horizontal shift, a ripple with a period of about 103 rows in this
+example; (c) the period law P = 1/(f·τℓ): the gyro-measured vibration band
+(177–240 Hz) predicts the ripple periods measured in the images (91–135 rows).*
+
+## How it works
+
 ![pipeline](docs/pipeline.png)
+
+![edge-chain samples](docs/edge_chains.jpg)
+
+*The measurement: sub-pixel edge-chain samples (yellow) followed row by row
+along straight structures, 3,054 samples in this capture.*
+
+## Results
+
+![original vs restored, ten flights](docs/results_gallery.jpg)
+
+*Original / restored crop pairs, one from each of the ten flights (F1–F10,
+5 m scale bars). Black margins are areas with no source pixels after the
+geometric correction.*
+
+![per-capture evaluation](docs/quantitative.png)
+
+*Per-row RMS displacement against the band reference for the 53-capture
+evaluation sample in the paper: (a) every capture before and after, grouped by
+flight; (b) restored vs original, where points below the dashed line improved.*
 
 ## Quick start
 
@@ -137,7 +179,7 @@ scripts/             command-line entry points (single capture / batch)
 notebooks/           the method, executable step by step
 sample_data/         3 consecutive Sequoia captures (+ expected output)
 tests/               pytest; `--runslow` adds a full end-to-end check
-docs/                figures and the F6-0077 guard case study
+docs/                README figures and the F6-0077 guard case study
 ```
 
 ## Reproducibility
