@@ -70,7 +70,6 @@ line improved.*
 |---|---|
 | `PLUMB_fork/` | **Active pipeline** (authoritative): the `plumb` package, batch scripts, tests, notebooks. Includes the learned-edge evidence sources (TEED, MuGE) and the equal-vote **Sobel+TEED+MuGE ensemble** (`PLUMB_EDGE=teed+muge`) used for the cluster 11/12 deliveries. |
 | `PLUMB/` | Stable v1 package with bundled `sample_data/` for a runnable demo (pre-ensemble). |
-| `paper/` | ISPRS manuscript source (`ISPRS_manuscript.md`), figures, figure scripts. |
 | `report/` | Plain-language technical report (`JELLO_CORRECTION_REPORT.md`) with figures. |
 | `rs_correct/` | Original research pipeline (block matching, joint neighbor solve, chain correction) that PLUMB grew out of. |
 | `changelog_tools/` | Conversation/idea-log exporters used during development. |
